@@ -3,7 +3,6 @@ package br.edu.ifrn.api_chamados_ifrn.controller;
 import br.edu.ifrn.api_chamados_ifrn.dto.PaginaResponse;
 import br.edu.ifrn.api_chamados_ifrn.dto.SetorRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.SetorResponse;
-import br.edu.ifrn.api_chamados_ifrn.model.Setor;
 import br.edu.ifrn.api_chamados_ifrn.service.SetorService;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -32,33 +31,29 @@ public class SetorController {
 
     @PostMapping
     public ResponseEntity<SetorResponse> cadastrar(@Valid @RequestBody SetorRequest request) {
-        Setor setor = setorService.cadastrar(request.nome(), request.sigla());
-        return ResponseEntity.created(URI.create("/setores/" + setor.getId())).body(resposta(setor));
+        SetorResponse setor = setorService.cadastrar(request);
+        return ResponseEntity.created(URI.create("/setores/" + setor.id())).body(setor);
     }
 
     @GetMapping
     public PaginaResponse<SetorResponse> listar(@RequestParam(name = "nome", required = false) String nome,
             @PageableDefault(size = 10, sort = "id") Pageable pageable) {
-        return PaginaResponse.de(setorService.listar(nome, pageable).map(this::resposta));
+        return PaginaResponse.de(setorService.listar(nome, pageable));
     }
 
     @GetMapping("/{id}")
     public SetorResponse buscar(@PathVariable("id") Long id) {
-        return resposta(setorService.buscarPorId(id));
+        return setorService.buscarPorId(id);
     }
 
     @PutMapping("/{id}")
     public SetorResponse atualizar(@PathVariable("id") Long id, @Valid @RequestBody SetorRequest request) {
-        return resposta(setorService.atualizar(id, request.nome(), request.sigla()));
+        return setorService.atualizar(id, request);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> excluir(@PathVariable("id") Long id) {
         setorService.excluir(id);
         return ResponseEntity.noContent().build();
-    }
-
-    private SetorResponse resposta(Setor setor) {
-        return new SetorResponse(setor.getId(), setor.getNome(), setor.getSigla());
     }
 }
