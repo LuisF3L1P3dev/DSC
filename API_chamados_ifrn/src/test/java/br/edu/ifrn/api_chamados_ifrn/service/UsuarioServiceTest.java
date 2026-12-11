@@ -11,14 +11,15 @@ import br.edu.ifrn.api_chamados_ifrn.dto.UsuarioRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.UsuarioResponse;
 import br.edu.ifrn.api_chamados_ifrn.exception.RecursoNaoEncontradoException;
 import br.edu.ifrn.api_chamados_ifrn.exception.RegraNegocioException;
+import br.edu.ifrn.api_chamados_ifrn.mapper.UsuarioMapperImpl;
 import br.edu.ifrn.api_chamados_ifrn.model.Setor;
 import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import br.edu.ifrn.api_chamados_ifrn.model.Usuario;
 import br.edu.ifrn.api_chamados_ifrn.repository.UsuarioRepository;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -34,8 +35,12 @@ class UsuarioServiceTest {
     @Mock
     private SetorService setorService;
 
-    @InjectMocks
     private UsuarioService usuarioService;
+
+    @BeforeEach
+    void configurarServico() {
+        usuarioService = new UsuarioService(usuarioRepository, setorService, new UsuarioMapperImpl());
+    }
 
     @Test
     void cadastraSolicitanteSemSetor() {
@@ -50,7 +55,7 @@ class UsuarioServiceTest {
         assertThat(response.email()).isEqualTo(request.email());
         assertThat(response.tipo()).isEqualTo(TipoUsuario.SOLICITANTE);
         assertThat(response.setorId()).isNull();
-        verify(setorService, never()).buscarPorId(any());
+        verify(setorService, never()).obter(any());
     }
 
     @Test
@@ -59,7 +64,7 @@ class UsuarioServiceTest {
                 "Carlos Lima", "carlos@ifrn.edu.br", "2026002", TipoUsuario.TECNICO, 1L);
         Setor setor = new Setor();
         setor.setId(1L);
-        when(setorService.buscarPorId(1L)).thenReturn(setor);
+        when(setorService.obter(1L)).thenReturn(setor);
         when(usuarioRepository.existsByEmailIgnoreCase(request.email())).thenReturn(false);
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(this::salvarComId);
 

@@ -11,6 +11,9 @@ import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoResponse;
 import br.edu.ifrn.api_chamados_ifrn.dto.ResolverChamadoRequest;
 import br.edu.ifrn.api_chamados_ifrn.exception.RecursoNaoEncontradoException;
 import br.edu.ifrn.api_chamados_ifrn.exception.RegraNegocioException;
+import br.edu.ifrn.api_chamados_ifrn.mapper.ChamadoMapperImpl;
+import br.edu.ifrn.api_chamados_ifrn.mapper.InteracaoMapper;
+import br.edu.ifrn.api_chamados_ifrn.mapper.InteracaoMapperImpl;
 import br.edu.ifrn.api_chamados_ifrn.model.Categoria;
 import br.edu.ifrn.api_chamados_ifrn.model.Chamado;
 import br.edu.ifrn.api_chamados_ifrn.model.Prioridade;
@@ -20,16 +23,17 @@ import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import br.edu.ifrn.api_chamados_ifrn.model.Usuario;
 import br.edu.ifrn.api_chamados_ifrn.repository.CategoriaRepository;
 import br.edu.ifrn.api_chamados_ifrn.repository.ChamadoRepository;
+import br.edu.ifrn.api_chamados_ifrn.repository.InteracaoRepository;
 import br.edu.ifrn.api_chamados_ifrn.repository.UsuarioRepository;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -45,8 +49,17 @@ class ResolverChamadoServiceTest {
     @Mock
     private CategoriaRepository categoriaRepository;
 
-    @InjectMocks
+    @Mock
+    private InteracaoRepository interacaoRepository;
+
     private ChamadoService chamadoService;
+
+    @BeforeEach
+    void configurarServico() {
+        InteracaoMapper interacaoMapper = new InteracaoMapperImpl();
+        chamadoService = new ChamadoService(chamadoRepository, usuarioRepository, categoriaRepository,
+                interacaoRepository, new ChamadoMapperImpl(interacaoMapper), interacaoMapper);
+    }
 
     @Test
     void resolveChamadoPeloTecnicoAtribuidoEPreencheDadosDeFechamento() {

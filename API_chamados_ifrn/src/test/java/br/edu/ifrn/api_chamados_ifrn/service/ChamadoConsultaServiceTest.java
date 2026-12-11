@@ -10,6 +10,9 @@ import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoFiltro;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoResponse;
 import br.edu.ifrn.api_chamados_ifrn.dto.InteracaoResponse;
 import br.edu.ifrn.api_chamados_ifrn.exception.RecursoNaoEncontradoException;
+import br.edu.ifrn.api_chamados_ifrn.mapper.ChamadoMapperImpl;
+import br.edu.ifrn.api_chamados_ifrn.mapper.InteracaoMapper;
+import br.edu.ifrn.api_chamados_ifrn.mapper.InteracaoMapperImpl;
 import br.edu.ifrn.api_chamados_ifrn.model.Categoria;
 import br.edu.ifrn.api_chamados_ifrn.model.Chamado;
 import br.edu.ifrn.api_chamados_ifrn.model.Interacao;
@@ -19,13 +22,14 @@ import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import br.edu.ifrn.api_chamados_ifrn.model.Usuario;
 import br.edu.ifrn.api_chamados_ifrn.repository.CategoriaRepository;
 import br.edu.ifrn.api_chamados_ifrn.repository.ChamadoRepository;
+import br.edu.ifrn.api_chamados_ifrn.repository.InteracaoRepository;
 import br.edu.ifrn.api_chamados_ifrn.repository.UsuarioRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -44,8 +48,17 @@ class ChamadoConsultaServiceTest {
     @Mock
     private CategoriaRepository categoriaRepository;
 
-    @InjectMocks
+    @Mock
+    private InteracaoRepository interacaoRepository;
+
     private ChamadoService chamadoService;
+
+    @BeforeEach
+    void configurarServico() {
+        InteracaoMapper interacaoMapper = new InteracaoMapperImpl();
+        chamadoService = new ChamadoService(chamadoRepository, usuarioRepository, categoriaRepository,
+                interacaoRepository, new ChamadoMapperImpl(interacaoMapper), interacaoMapper);
+    }
 
     @Test
     void encaminhaFiltrosEMapeiaPaginaDeChamadosParaDtos() {
