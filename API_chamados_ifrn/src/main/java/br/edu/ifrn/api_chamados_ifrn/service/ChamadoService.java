@@ -11,10 +11,11 @@ import br.edu.ifrn.api_chamados_ifrn.dto.InteracaoRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.ResolverChamadoRequest;
 import br.edu.ifrn.api_chamados_ifrn.exception.RecursoNaoEncontradoException;
 import br.edu.ifrn.api_chamados_ifrn.exception.RegraNegocioException;
+import br.edu.ifrn.api_chamados_ifrn.mapper.ChamadoMapper;
+import br.edu.ifrn.api_chamados_ifrn.mapper.InteracaoMapper;
 import br.edu.ifrn.api_chamados_ifrn.model.Categoria;
 import br.edu.ifrn.api_chamados_ifrn.model.Chamado;
 import br.edu.ifrn.api_chamados_ifrn.model.Interacao;
-import br.edu.ifrn.api_chamados_ifrn.model.Prioridade;
 import br.edu.ifrn.api_chamados_ifrn.model.Setor;
 import br.edu.ifrn.api_chamados_ifrn.model.Status;
 import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
@@ -39,13 +40,18 @@ public class ChamadoService {
     private final UsuarioRepository usuarioRepository;
     private final CategoriaRepository categoriaRepository;
     private final InteracaoRepository interacaoRepository;
+    private final ChamadoMapper chamadoMapper;
+    private final InteracaoMapper interacaoMapper;
 
     public ChamadoService(ChamadoRepository chamadoRepository, UsuarioRepository usuarioRepository,
-            CategoriaRepository categoriaRepository, InteracaoRepository interacaoRepository) {
+            CategoriaRepository categoriaRepository, InteracaoRepository interacaoRepository,
+            ChamadoMapper chamadoMapper, InteracaoMapper interacaoMapper) {
         this.chamadoRepository = chamadoRepository;
         this.usuarioRepository = usuarioRepository;
         this.categoriaRepository = categoriaRepository;
         this.interacaoRepository = interacaoRepository;
+        this.chamadoMapper = chamadoMapper;
+        this.interacaoMapper = interacaoMapper;
     }
 
     @Transactional
@@ -61,17 +67,13 @@ public class ChamadoService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Categoria não encontrada: " + request.categoriaId()));
 
-        Chamado chamado = new Chamado();
-        chamado.setTitulo(request.titulo());
-        chamado.setDescricao(request.descricao());
-        chamado.setLocal(request.local());
-        chamado.setPrioridade(request.prioridade() == null ? Prioridade.MEDIA : request.prioridade());
+        Chamado chamado = chamadoMapper.toEntity(request);
         chamado.setStatus(Status.ABERTO);
         chamado.setDataAbertura(LocalDateTime.now());
         chamado.setSolicitante(solicitante);
         chamado.setCategoria(categoria);
 
-        return resposta(chamadoRepository.save(chamado));
+        return chamadoMapper.toResponse(chamadoRepository.save(chamado));
     }
 
     @Transactional
@@ -97,7 +99,7 @@ public class ChamadoService {
 
         chamado.setTecnico(tecnico);
         chamado.setStatus(Status.EM_ATENDIMENTO);
-        return resposta(chamadoRepository.save(chamado));
+        return chamadoMapper.toResponse(chamadoRepository.save(chamado));
     }
 
     @Transactional
@@ -114,10 +116,10 @@ public class ChamadoService {
             throw new IllegalArgumentException("A solu\u00e7\u00e3o \u00e9 obrigat\u00f3ria.");
         }
 
-        chamado.setSolucao(request.solucao());
+        chamadoMapper.aplicarSolucao(request, chamado);
         chamado.setStatus(Status.RESOLVIDO);
         chamado.setDataFechamento(LocalDateTime.now());
-        return resposta(chamadoRepository.save(chamado));
+        return chamadoMapper.toResponse(chamadoRepository.save(chamado));
     }
 
     @Transactional
@@ -132,7 +134,7 @@ public class ChamadoService {
         }
 
         chamado.setStatus(Status.CANCELADO);
-        return resposta(chamadoRepository.save(chamado));
+        return chamadoMapper.toResponse(chamadoRepository.save(chamado));
     }
 
     @Transactional
@@ -154,12 +156,11 @@ public class ChamadoService {
                     "Somente o solicitante ou o t\u00e9cnico atribu\u00eddo podem interagir com o chamado.");
         }
 
-        Interacao interacao = new Interacao();
-        interacao.setTexto(request.texto());
+        Interacao interacao = interacaoMapper.toEntity(request);
         interacao.setDataHora(LocalDateTime.now());
         interacao.setChamado(chamado);
         interacao.setAutor(autor);
-        return resposta(interacaoRepository.save(interacao));
+        return interacaoMapper.toResponse(interacaoRepository.save(interacao));
     }
 
     @Transactional(readOnly = true)
@@ -175,7 +176,7 @@ public class ChamadoService {
                 filtro.dataInicio(),
                 filtro.dataFim(),
                 pageable);
-        return chamados.map(this::resposta);
+        return chamados.map(chamadoMapper::toResponse);
     }
 
     @Transactional(readOnly = true)
@@ -183,11 +184,10 @@ public class ChamadoService {
         Chamado chamado = chamadoRepository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Chamado não encontrado: " + id));
 
-        List<InteracaoResponse> interacoes = chamado.getInteracoes().stream()
+        List<Interacao> interacoes = chamado.getInteracoes().stream()
                 .sorted(Comparator.comparing(Interacao::getDataHora).thenComparing(Interacao::getId))
-                .map(this::resposta)
                 .toList();
-        return new ChamadoDetalheResponse(resposta(chamado), interacoes);
+        return chamadoMapper.toDetalheResponse(chamado, interacoes);
     }
 
     @Transactional(readOnly = true)
@@ -205,34 +205,12 @@ public class ChamadoService {
                     ? chamadoRepository.findByTecnico_Id(usuarioId, pageable)
                     : chamadoRepository.findByTecnico_IdAndStatus(usuarioId, status, pageable);
         }
-        return chamados.map(this::resposta);
+        return chamados.map(chamadoMapper::toResponse);
     }
 
     private void validarPeriodo(LocalDateTime dataInicio, LocalDateTime dataFim) {
         if (dataInicio != null && dataFim != null && dataInicio.isAfter(dataFim)) {
             throw new IllegalArgumentException("A dataInicio deve ser anterior ou igual à dataFim.");
         }
-    }
-
-    private InteracaoResponse resposta(Interacao interacao) {
-        return new InteracaoResponse(
-                interacao.getId(), interacao.getTexto(), interacao.getDataHora(), interacao.getAutor().getId());
-    }
-
-    private ChamadoResponse resposta(Chamado chamado) {
-        Long tecnicoId = chamado.getTecnico() == null ? null : chamado.getTecnico().getId();
-        return new ChamadoResponse(
-                chamado.getId(),
-                chamado.getTitulo(),
-                chamado.getDescricao(),
-                chamado.getLocal(),
-                chamado.getPrioridade(),
-                chamado.getStatus(),
-                chamado.getDataAbertura(),
-                chamado.getDataFechamento(),
-                chamado.getSolucao(),
-                chamado.getSolicitante().getId(),
-                chamado.getCategoria().getId(),
-                tecnicoId);
     }
 }

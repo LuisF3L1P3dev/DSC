@@ -4,6 +4,7 @@ import br.edu.ifrn.api_chamados_ifrn.dto.UsuarioRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.UsuarioResponse;
 import br.edu.ifrn.api_chamados_ifrn.exception.RecursoNaoEncontradoException;
 import br.edu.ifrn.api_chamados_ifrn.exception.RegraNegocioException;
+import br.edu.ifrn.api_chamados_ifrn.mapper.UsuarioMapper;
 import br.edu.ifrn.api_chamados_ifrn.model.Setor;
 import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import br.edu.ifrn.api_chamados_ifrn.model.Usuario;
@@ -18,23 +19,26 @@ public class UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
     private final SetorService setorService;
+    private final UsuarioMapper usuarioMapper;
 
-    public UsuarioService(UsuarioRepository usuarioRepository, SetorService setorService) {
+    public UsuarioService(UsuarioRepository usuarioRepository, SetorService setorService, UsuarioMapper usuarioMapper) {
         this.usuarioRepository = usuarioRepository;
         this.setorService = setorService;
+        this.usuarioMapper = usuarioMapper;
     }
 
     @Transactional
     public UsuarioResponse cadastrar(UsuarioRequest request) {
-        Usuario usuario = new Usuario();
-        preencher(usuario, request);
+        Setor setor = obterSetor(request);
+        Usuario usuario = usuarioMapper.toEntity(request);
+        usuario.setSetor(setor);
         validarEmailUnico(request.email(), null);
-        return resposta(usuarioRepository.save(usuario));
+        return usuarioMapper.toResponse(usuarioRepository.save(usuario));
     }
 
     @Transactional(readOnly = true)
     public UsuarioResponse buscarPorId(Long id) {
-        return resposta(obter(id));
+        return usuarioMapper.toResponse(obter(id));
     }
 
     @Transactional(readOnly = true)
@@ -61,15 +65,17 @@ public class UsuarioService {
             usuarios = usuarioRepository.findAll(pageable);
         }
 
-        return usuarios.map(this::resposta);
+        return usuarios.map(usuarioMapper::toResponse);
     }
 
     @Transactional
     public UsuarioResponse atualizar(Long id, UsuarioRequest request) {
         Usuario usuario = obter(id);
-        preencher(usuario, request);
+        Setor setor = obterSetor(request);
+        usuarioMapper.atualizar(request, usuario);
+        usuario.setSetor(setor);
         validarEmailUnico(request.email(), id);
-        return resposta(usuarioRepository.save(usuario));
+        return usuarioMapper.toResponse(usuarioRepository.save(usuario));
     }
 
     private Usuario obter(Long id) {
@@ -77,7 +83,7 @@ public class UsuarioService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado: " + id));
     }
 
-    private void preencher(Usuario usuario, UsuarioRequest request) {
+    private Setor obterSetor(UsuarioRequest request) {
         if (request.tipo() == null) {
             throw new IllegalArgumentException("O tipo de usuário é obrigatório.");
         }
@@ -85,12 +91,7 @@ public class UsuarioService {
             throw new IllegalArgumentException("Técnicos devem estar vinculados a um setor.");
         }
 
-        Setor setor = request.setorId() == null ? null : setorService.buscarPorId(request.setorId());
-        usuario.setNome(request.nome());
-        usuario.setEmail(request.email());
-        usuario.setMatricula(request.matricula());
-        usuario.setTipo(request.tipo());
-        usuario.setSetor(setor);
+        return request.setorId() == null ? null : setorService.obter(request.setorId());
     }
 
     private void validarEmailUnico(String email, Long idIgnorado) {
@@ -100,11 +101,5 @@ public class UsuarioService {
         if (duplicado) {
             throw new RegraNegocioException("Já existe um usuário cadastrado com este e-mail.");
         }
-    }
-
-    private UsuarioResponse resposta(Usuario usuario) {
-        Long setorId = usuario.getSetor() == null ? null : usuario.getSetor().getId();
-        return new UsuarioResponse(usuario.getId(), usuario.getNome(), usuario.getEmail(),
-                usuario.getMatricula(), usuario.getTipo(), setorId);
     }
 }
