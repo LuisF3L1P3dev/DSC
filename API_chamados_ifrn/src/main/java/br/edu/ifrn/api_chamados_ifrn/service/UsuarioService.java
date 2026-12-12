@@ -71,6 +71,9 @@ public class UsuarioService {
     @Transactional
     public UsuarioResponse atualizar(Long id, UsuarioRequest request) {
         Usuario usuario = obter(id);
+        if (usuario.getTipo() == TipoUsuario.ADMIN) {
+            throw new IllegalArgumentException("Administradores não podem ser alterados por este cadastro.");
+        }
         Setor setor = obterSetor(request);
         usuarioMapper.atualizar(request, usuario);
         usuario.setSetor(setor);
@@ -86,6 +89,9 @@ public class UsuarioService {
     private Setor obterSetor(UsuarioRequest request) {
         if (request.tipo() == null) {
             throw new IllegalArgumentException("O tipo de usuário é obrigatório.");
+        }
+        if (request.tipo() == TipoUsuario.ADMIN) {
+            throw new IllegalArgumentException("O perfil ADMIN não pode ser atribuído por este cadastro.");
         }
         if (request.tipo() == TipoUsuario.TECNICO && request.setorId() == null) {
             throw new IllegalArgumentException("Técnicos devem estar vinculados a um setor.");
