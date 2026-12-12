@@ -19,6 +19,7 @@ public interface UsuarioMapper {
     @Mapping(target = "setor", ignore = true)
     @Mapping(target = "senhaHash", ignore = true)
     @Mapping(target = "ativo", ignore = true)
+    @Mapping(target = "authorities", ignore = true)
     Usuario toEntity(UsuarioRequest request);
 
     @InheritConfiguration(name = "toEntity")
