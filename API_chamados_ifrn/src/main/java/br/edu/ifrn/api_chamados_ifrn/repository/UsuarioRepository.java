@@ -1,13 +1,16 @@
 package br.edu.ifrn.api_chamados_ifrn.repository;
 
-import br.edu.ifrn.api_chamados_ifrn.model.Usuario;
 import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
+import br.edu.ifrn.api_chamados_ifrn.model.Usuario;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     boolean existsBySetor_Id(Long setorId);
+
+    Optional<Usuario> findByEmailIgnoreCase(String email);
 
     boolean existsByEmailIgnoreCase(String email);
 
