@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,31 @@ class UsuarioControllerTest {
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Test
+    void cadastroLegadoImpedeAtribuicaoEAlteracaoDeAdmin() throws Exception {
+        String administrador = """
+                {"nome":"Admin","email":"admin@example.com","matricula":"2026999","tipo":"ADMIN"}
+                """;
+
+        mvc.perform(post("/usuarios").contentType(MediaType.APPLICATION_JSON).content(administrador))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/usuarios/2").contentType(MediaType.APPLICATION_JSON).content(administrador))
+                .andExpect(status().isBadRequest());
+
+        jdbcTemplate.update("UPDATE usuario SET tipo = 'ADMIN', senha_hash = ? WHERE id = 1", "hash-de-teste");
+
+        mvc.perform(get("/usuarios/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tipo").value("ADMIN"))
+                .andExpect(jsonPath("$.senhaHash").doesNotHaveJsonPath());
+        mvc.perform(put("/usuarios/1").contentType(MediaType.APPLICATION_JSON)
+                        .content(administrador.replace("ADMIN", "SOLICITANTE")))
+                .andExpect(status().isBadRequest());
+    }
 
     @Test
     void cadastraConsultaEAtualizaUsuario() throws Exception {
