@@ -83,6 +83,7 @@ As migrations estão em [src/main/resources/db/migration](src/main/resources/db/
 | --- | --- |
 | [V1__criar_tabelas.sql](src/main/resources/db/migration/V1__criar_tabelas.sql) | Cria as cinco tabelas, os relacionamentos e as restrições de integridade. |
 | [V2__inserir_dados_iniciais.sql](src/main/resources/db/migration/V2__inserir_dados_iniciais.sql) | Insere dois setores, quatro categorias e quatro usuários. |
+| [V3__adicionar_campos_de_autenticacao.sql](src/main/resources/db/migration/V3__adicionar_campos_de_autenticacao.sql) | Adiciona o perfil ADMIN e os campos de hash da senha e de ativação. |
 
 O nome segue o padrão `V<versão>__<descrição>.sql`, com dois sublinhados entre a versão e a descrição. Cada mudança do banco deve entrar em uma nova versão, como `V3__descricao_da_mudanca.sql`.
 
@@ -96,7 +97,7 @@ Para consultar o histórico usando os valores padrão do Compose:
 docker compose exec db psql -U ifrn -d chamados -c "SELECT version, description, checksum, success FROM flyway_schema_history ORDER BY installed_rank;"
 ```
 
-Após a primeira inicialização bem-sucedida, o histórico deve conter as versões `1` e `2` com `success = true`.
+Após a primeira inicialização bem-sucedida, o histórico deve conter as versões `1`, `2` e `3` com `success = true`. A V3 mantém os usuários existentes ativos e deixa o hash de senha vazio até que cada conta receba uma credencial.
 
 ### O que acontece se uma migration aplicada mudar
 
