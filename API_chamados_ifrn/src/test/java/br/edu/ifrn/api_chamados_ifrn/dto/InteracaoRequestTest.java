@@ -11,16 +11,16 @@ class InteracaoRequestTest {
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     @Test
-    void aceitaTextoPreenchidoEAutorPositivo() {
-        InteracaoRequest request = new InteracaoRequest("Vou verificar o equipamento.", 3L);
+    void aceitaTextoPreenchido() {
+        InteracaoRequest request = new InteracaoRequest("Vou verificar o equipamento.");
 
         assertThat(validator.validate(request)).isEmpty();
     }
 
     @Test
     void rejeitaTextoAusenteOuEmBranco() {
-        InteracaoRequest semTexto = new InteracaoRequest(null, 3L);
-        InteracaoRequest textoEmBranco = new InteracaoRequest("   ", 3L);
+        InteracaoRequest semTexto = new InteracaoRequest(null);
+        InteracaoRequest textoEmBranco = new InteracaoRequest("   ");
 
         assertThat(validator.validate(semTexto))
                 .extracting(violacao -> violacao.getPropertyPath().toString())
@@ -30,16 +30,4 @@ class InteracaoRequestTest {
                 .contains("texto");
     }
 
-    @Test
-    void rejeitaAutorAusenteOuComIdNaoPositivo() {
-        InteracaoRequest semAutor = new InteracaoRequest("Vou verificar.", null);
-        InteracaoRequest autorComIdNaoPositivo = new InteracaoRequest("Vou verificar.", 0L);
-
-        assertThat(validator.validate(semAutor))
-                .extracting(violacao -> violacao.getPropertyPath().toString())
-                .contains("autorId");
-        assertThat(validator.validate(autorComIdNaoPositivo))
-                .extracting(violacao -> violacao.getPropertyPath().toString())
-                .contains("autorId");
-    }
 }

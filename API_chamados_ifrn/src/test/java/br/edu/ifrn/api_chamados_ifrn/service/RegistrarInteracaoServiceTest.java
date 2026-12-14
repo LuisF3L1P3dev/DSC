@@ -11,6 +11,7 @@ import br.edu.ifrn.api_chamados_ifrn.dto.InteracaoRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.InteracaoResponse;
 import br.edu.ifrn.api_chamados_ifrn.exception.RecursoNaoEncontradoException;
 import br.edu.ifrn.api_chamados_ifrn.exception.RegraNegocioException;
+import org.springframework.security.access.AccessDeniedException;
 import br.edu.ifrn.api_chamados_ifrn.mapper.ChamadoMapperImpl;
 import br.edu.ifrn.api_chamados_ifrn.mapper.InteracaoMapper;
 import br.edu.ifrn.api_chamados_ifrn.mapper.InteracaoMapperImpl;
@@ -63,7 +64,7 @@ class RegistrarInteracaoServiceTest {
     void permiteSolicitanteRegistrarInteracaoEmChamadoAberto() {
         Chamado chamado = chamado(1L, Status.ABERTO, 1L, null);
         Usuario autor = usuario(1L, TipoUsuario.SOLICITANTE);
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
         when(usuarioRepository.findById(1L)).thenReturn(Optional.of(autor));
         when(interacaoRepository.save(any(Interacao.class))).thenAnswer(invocation -> {
             Interacao interacao = invocation.getArgument(0);
@@ -73,7 +74,7 @@ class RegistrarInteracaoServiceTest {
         LocalDateTime antesDoRegistro = LocalDateTime.now().minusSeconds(1);
 
         InteracaoResponse response = chamadoService.registrarInteracao(
-                1L, new InteracaoRequest("Ainda estou sem conex\u00e3o.", 1L));
+                1L, new InteracaoRequest("Ainda estou sem conex\u00e3o."), 1L);
 
         assertThat(response.id()).isEqualTo(50L);
         assertThat(response.texto()).isEqualTo("Ainda estou sem conex\u00e3o.");
@@ -86,12 +87,12 @@ class RegistrarInteracaoServiceTest {
     void permiteTecnicoAtribuidoRegistrarInteracaoDuranteAtendimento() {
         Chamado chamado = chamado(1L, Status.EM_ATENDIMENTO, 1L, 3L);
         Usuario autor = usuario(3L, TipoUsuario.TECNICO);
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
         when(usuarioRepository.findById(3L)).thenReturn(Optional.of(autor));
         when(interacaoRepository.save(any(Interacao.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         InteracaoResponse response = chamadoService.registrarInteracao(
-                1L, new InteracaoRequest("Estou verificando o equipamento.", 3L));
+                1L, new InteracaoRequest("Estou verificando o equipamento."), 3L);
 
         assertThat(response.autorId()).isEqualTo(3L);
         assertThat(response.texto()).isEqualTo("Estou verificando o equipamento.");
@@ -100,10 +101,10 @@ class RegistrarInteracaoServiceTest {
 
     @Test
     void rejeitaChamadoInexistente() {
-        when(chamadoRepository.findById(99L)).thenReturn(Optional.empty());
+        when(chamadoRepository.buscarParaAtualizacao(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> chamadoService.registrarInteracao(
-                99L, new InteracaoRequest("Mensagem", 1L)))
+                99L, new InteracaoRequest("Mensagem"), 1L))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
                 .hasMessage("Chamado n\u00e3o encontrado: 99");
         verify(usuarioRepository, never()).findById(1L);
@@ -112,11 +113,11 @@ class RegistrarInteracaoServiceTest {
 
     @Test
     void rejeitaAutorInexistente() {
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado(1L, Status.ABERTO, 1L, null)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado(1L, Status.ABERTO, 99L, null)));
         when(usuarioRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> chamadoService.registrarInteracao(
-                1L, new InteracaoRequest("Mensagem", 99L)))
+                1L, new InteracaoRequest("Mensagem"), 99L))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
                 .hasMessage("Usu\u00e1rio n\u00e3o encontrado: 99");
         verify(interacaoRepository, never()).save(any());
@@ -124,23 +125,22 @@ class RegistrarInteracaoServiceTest {
 
     @Test
     void rejeitaUsuarioQueNaoEParticipanteDoChamado() {
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado(1L, Status.ABERTO, 1L, 3L)));
-        when(usuarioRepository.findById(2L)).thenReturn(Optional.of(usuario(2L, TipoUsuario.SOLICITANTE)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado(1L, Status.ABERTO, 1L, 3L)));
 
         assertThatThrownBy(() -> chamadoService.registrarInteracao(
-                1L, new InteracaoRequest("Mensagem", 2L)))
-                .isInstanceOf(RegraNegocioException.class)
-                .hasMessage("Somente o solicitante ou o t\u00e9cnico atribu\u00eddo podem interagir com o chamado.");
+                1L, new InteracaoRequest("Mensagem"), 2L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("Somente participantes podem interagir com o chamado.");
         verify(interacaoRepository, never()).save(any());
     }
 
     @ParameterizedTest
     @EnumSource(value = Status.class, names = {"RESOLVIDO", "CANCELADO"})
     void rejeitaChamadoEncerrado(Status status) {
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado(1L, status, 1L, 3L)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado(1L, status, 1L, 3L)));
 
         assertThatThrownBy(() -> chamadoService.registrarInteracao(
-                1L, new InteracaoRequest("Mensagem", 1L)))
+                1L, new InteracaoRequest("Mensagem"), 1L))
                 .isInstanceOf(RegraNegocioException.class)
                 .hasMessage("Chamados resolvidos ou cancelados n\u00e3o aceitam novas intera\u00e7\u00f5es.");
         verify(usuarioRepository, never()).findById(1L);

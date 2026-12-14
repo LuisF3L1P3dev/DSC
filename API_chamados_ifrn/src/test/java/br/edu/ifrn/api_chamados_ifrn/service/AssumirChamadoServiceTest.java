@@ -61,7 +61,7 @@ class AssumirChamadoServiceTest {
     void atribuiTecnicoDoSetorEAvancaStatus() {
         Chamado chamado = chamadoAberto(1L, 10L);
         Usuario tecnico = usuario(3L, TipoUsuario.TECNICO, 10L);
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
         when(usuarioRepository.findById(3L)).thenReturn(Optional.of(tecnico));
         when(chamadoRepository.save(any(Chamado.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -74,7 +74,7 @@ class AssumirChamadoServiceTest {
 
     @Test
     void rejeitaChamadoInexistente() {
-        when(chamadoRepository.findById(99L)).thenReturn(Optional.empty());
+        when(chamadoRepository.buscarParaAtualizacao(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> chamadoService.assumir(99L, new AssumirChamadoRequest(3L)))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
@@ -87,7 +87,7 @@ class AssumirChamadoServiceTest {
     void rejeitaChamadoQueNaoEstaAberto() {
         Chamado chamado = chamadoAberto(1L, 10L);
         chamado.setStatus(Status.EM_ATENDIMENTO);
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
 
         assertThatThrownBy(() -> chamadoService.assumir(1L, new AssumirChamadoRequest(3L)))
                 .isInstanceOf(RegraNegocioException.class)
@@ -98,7 +98,7 @@ class AssumirChamadoServiceTest {
 
     @Test
     void rejeitaTecnicoInexistente() {
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamadoAberto(1L, 10L)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamadoAberto(1L, 10L)));
         when(usuarioRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> chamadoService.assumir(1L, new AssumirChamadoRequest(99L)))
@@ -109,7 +109,7 @@ class AssumirChamadoServiceTest {
 
     @Test
     void rejeitaSolicitanteComoTecnicoResponsavel() {
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamadoAberto(1L, 10L)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamadoAberto(1L, 10L)));
         when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario(1L, TipoUsuario.SOLICITANTE, null)));
 
         assertThatThrownBy(() -> chamadoService.assumir(1L, new AssumirChamadoRequest(1L)))
@@ -120,7 +120,7 @@ class AssumirChamadoServiceTest {
 
     @Test
     void rejeitaTecnicoSemSetorOuDeOutroSetor() {
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamadoAberto(1L, 10L)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamadoAberto(1L, 10L)));
         when(usuarioRepository.findById(3L)).thenReturn(Optional.of(usuario(3L, TipoUsuario.TECNICO, null)));
         when(usuarioRepository.findById(4L)).thenReturn(Optional.of(usuario(4L, TipoUsuario.TECNICO, 20L)));
 

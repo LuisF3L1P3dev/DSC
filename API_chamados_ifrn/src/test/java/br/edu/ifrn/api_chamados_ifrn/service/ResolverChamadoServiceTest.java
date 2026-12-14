@@ -64,7 +64,7 @@ class ResolverChamadoServiceTest {
     @Test
     void resolveChamadoPeloTecnicoAtribuidoEPreencheDadosDeFechamento() {
         Chamado chamado = chamadoEmAtendimento(1L, 3L);
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
         when(chamadoRepository.save(any(Chamado.class))).thenAnswer(invocation -> invocation.getArgument(0));
         LocalDateTime antesDaResolucao = LocalDateTime.now().minusSeconds(1);
 
@@ -80,7 +80,7 @@ class ResolverChamadoServiceTest {
 
     @Test
     void rejeitaChamadoInexistente() {
-        when(chamadoRepository.findById(99L)).thenReturn(Optional.empty());
+        when(chamadoRepository.buscarParaAtualizacao(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> chamadoService.resolver(
                 99L, new ResolverChamadoRequest(3L, "Problema corrigido.")))
@@ -94,7 +94,7 @@ class ResolverChamadoServiceTest {
     void rejeitaChamadoForaDoAtendimento(Status status) {
         Chamado chamado = chamadoEmAtendimento(1L, 3L);
         chamado.setStatus(status);
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
 
         assertThatThrownBy(() -> chamadoService.resolver(
                 1L, new ResolverChamadoRequest(3L, "Problema corrigido.")))
@@ -105,7 +105,7 @@ class ResolverChamadoServiceTest {
 
     @Test
     void rejeitaTecnicoDiferenteDoAtribuido() {
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamadoEmAtendimento(1L, 3L)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamadoEmAtendimento(1L, 3L)));
 
         assertThatThrownBy(() -> chamadoService.resolver(
                 1L, new ResolverChamadoRequest(4L, "Problema corrigido.")))
@@ -118,7 +118,7 @@ class ResolverChamadoServiceTest {
     void rejeitaChamadoSemTecnicoAtribuido() {
         Chamado chamado = chamadoEmAtendimento(1L, 3L);
         chamado.setTecnico(null);
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
 
         assertThatThrownBy(() -> chamadoService.resolver(
                 1L, new ResolverChamadoRequest(3L, "Problema corrigido.")))
@@ -131,7 +131,7 @@ class ResolverChamadoServiceTest {
     @NullAndEmptySource
     @ValueSource(strings = "   ")
     void rejeitaSolucaoAusenteOuEmBranco(String solucao) {
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamadoEmAtendimento(1L, 3L)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamadoEmAtendimento(1L, 3L)));
 
         assertThatThrownBy(() -> chamadoService.resolver(1L, new ResolverChamadoRequest(3L, solucao)))
                 .isInstanceOf(IllegalArgumentException.class)

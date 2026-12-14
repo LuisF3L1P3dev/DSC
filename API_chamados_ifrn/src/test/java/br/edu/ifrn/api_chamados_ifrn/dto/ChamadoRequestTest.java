@@ -16,7 +16,7 @@ class ChamadoRequestTest {
     @Test
     void aceitaAberturaValidaComPrioridadeInformada() {
         ChamadoRequest request = new ChamadoRequest(
-                "Falha na rede", "Sem conexão no laboratório", "Bloco A", Prioridade.ALTA, 1L, 1L);
+                "Falha na rede", "Sem conexão no laboratório", "Bloco A", Prioridade.ALTA, 1L);
 
         assertThat(validator.validate(request)).isEmpty();
     }
@@ -24,38 +24,38 @@ class ChamadoRequestTest {
     @Test
     void permiteOmitirPrioridadeParaQueOServiceApliqueOPadrao() {
         ChamadoRequest request = new ChamadoRequest(
-                "Falha na rede", "Sem conexão no laboratório", "Bloco A", null, 1L, 1L);
+                "Falha na rede", "Sem conexão no laboratório", "Bloco A", null, 1L);
 
         assertThat(validator.validate(request)).isEmpty();
     }
 
     @Test
     void rejeitaCamposObrigatoriosVaziosEIdsAusentes() {
-        ChamadoRequest request = new ChamadoRequest(" ", "", "", null, null, null);
+        ChamadoRequest request = new ChamadoRequest(" ", "", "", null, null);
 
         Set<String> camposInvalidos = validator.validate(request).stream()
                 .map(violacao -> violacao.getPropertyPath().toString())
                 .collect(Collectors.toSet());
 
         assertThat(camposInvalidos)
-                .contains("titulo", "descricao", "local", "solicitanteId", "categoriaId");
+                .contains("titulo", "descricao", "local", "categoriaId");
     }
 
     @Test
-    void rejeitaIdsQueNaoSejamPositivos() {
+    void rejeitaIdDeCategoriaNaoPositivo() {
         ChamadoRequest request = new ChamadoRequest(
-                "Falha na rede", "Sem conexão no laboratório", "Bloco A", null, 0L, -1L);
+                "Falha na rede", "Sem conexão no laboratório", "Bloco A", null, -1L);
 
         assertThat(validator.validate(request))
                 .extracting(violacao -> violacao.getPropertyPath().toString())
-                .contains("solicitanteId", "categoriaId");
+                .contains("categoriaId");
     }
 
     @Test
     void rejeitaTituloOuLocalAcimaDoLimiteDoBanco() {
         String textoLongo = "x".repeat(256);
         ChamadoRequest request = new ChamadoRequest(
-                textoLongo, "Descrição", textoLongo, null, 1L, 1L);
+                textoLongo, "Descrição", textoLongo, null, 1L);
 
         assertThat(validator.validate(request))
                 .extracting(violacao -> violacao.getPropertyPath().toString())

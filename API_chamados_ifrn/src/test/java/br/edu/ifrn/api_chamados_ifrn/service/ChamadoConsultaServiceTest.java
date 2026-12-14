@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import br.edu.ifrn.api_chamados_ifrn.config.UsuarioAutenticado;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoDetalheResponse;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoFiltro;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoResponse;
@@ -39,6 +40,8 @@ import org.springframework.data.domain.PageRequest;
 @ExtendWith(MockitoExtension.class)
 class ChamadoConsultaServiceTest {
 
+    private static final UsuarioAutenticado ADMIN = new UsuarioAutenticado(10L, TipoUsuario.ADMIN);
+
     @Mock
     private ChamadoRepository chamadoRepository;
 
@@ -72,7 +75,7 @@ class ChamadoConsultaServiceTest {
                 Status.ABERTO, Prioridade.ALTA, 2L, 3L, 1L, null, inicio, fim, pageable))
                 .thenReturn(new PageImpl<>(List.of(chamado), pageable, 1));
 
-        Page<ChamadoResponse> resultado = chamadoService.listar(filtro, pageable);
+        Page<ChamadoResponse> resultado = chamadoService.listar(filtro, pageable, ADMIN);
 
         assertThat(resultado.getTotalElements()).isEqualTo(1);
         assertThat(resultado.getContent()).singleElement().satisfies(item -> {
@@ -90,7 +93,7 @@ class ChamadoConsultaServiceTest {
                 null, null, null, null, null, null,
                 LocalDateTime.of(2026, 2, 1, 0, 0), LocalDateTime.of(2026, 1, 1, 0, 0));
 
-        assertThatThrownBy(() -> chamadoService.listar(filtro, PageRequest.of(0, 10)))
+        assertThatThrownBy(() -> chamadoService.listar(filtro, PageRequest.of(0, 10), ADMIN))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("A dataInicio deve ser anterior ou igual à dataFim.");
     }
@@ -103,7 +106,7 @@ class ChamadoConsultaServiceTest {
         chamado.setInteracoes(List.of(recente, antiga));
         when(chamadoRepository.findById(8L)).thenReturn(Optional.of(chamado));
 
-        ChamadoDetalheResponse detalhe = chamadoService.buscarPorId(8L);
+        ChamadoDetalheResponse detalhe = chamadoService.buscarPorId(8L, ADMIN);
 
         assertThat(detalhe.chamado().id()).isEqualTo(8L);
         assertThat(detalhe.interacoes()).extracting(InteracaoResponse::texto)
@@ -118,7 +121,7 @@ class ChamadoConsultaServiceTest {
         when(chamadoRepository.findBySolicitante_IdAndStatus(1L, Status.ABERTO, pageable))
                 .thenReturn(Page.empty(pageable));
 
-        Page<ChamadoResponse> resultado = chamadoService.listarPorUsuario(1L, Status.ABERTO, pageable);
+        Page<ChamadoResponse> resultado = chamadoService.listarPorUsuario(1L, Status.ABERTO, pageable, ADMIN);
 
         assertThat(resultado.getContent()).isEmpty();
         verify(chamadoRepository).findBySolicitante_IdAndStatus(1L, Status.ABERTO, pageable);
@@ -130,7 +133,7 @@ class ChamadoConsultaServiceTest {
         when(usuarioRepository.findById(3L)).thenReturn(Optional.of(usuario(3L, TipoUsuario.TECNICO)));
         when(chamadoRepository.findByTecnico_Id(3L, pageable)).thenReturn(Page.empty(pageable));
 
-        Page<ChamadoResponse> resultado = chamadoService.listarPorUsuario(3L, null, pageable);
+        Page<ChamadoResponse> resultado = chamadoService.listarPorUsuario(3L, null, pageable, ADMIN);
 
         assertThat(resultado.getContent()).isEmpty();
         verify(chamadoRepository).findByTecnico_Id(3L, pageable);
@@ -141,9 +144,9 @@ class ChamadoConsultaServiceTest {
         when(usuarioRepository.findById(99L)).thenReturn(Optional.empty());
         when(chamadoRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> chamadoService.listarPorUsuario(99L, null, PageRequest.of(0, 10)))
+        assertThatThrownBy(() -> chamadoService.listarPorUsuario(99L, null, PageRequest.of(0, 10), ADMIN))
                 .isInstanceOf(RecursoNaoEncontradoException.class);
-        assertThatThrownBy(() -> chamadoService.buscarPorId(99L))
+        assertThatThrownBy(() -> chamadoService.buscarPorId(99L, ADMIN))
                 .isInstanceOf(RecursoNaoEncontradoException.class);
     }
 

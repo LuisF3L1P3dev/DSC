@@ -27,12 +27,13 @@ Quando aparecer a mensagem de aplicação iniciada (`Started ApiChamadosIfrnAppl
 
 ### Exemplos de consulta no PowerShell
 
-Depois do cadastro e login abaixo, use o token para listar setores e o token do administrador para listar chamados.
+Depois do cadastro e login abaixo, o solicitante pode listar setores e consultar os próprios chamados. O administrador usa a mesma rota de chamados para consultar todos.
 
 ```powershell
 $cabecalho = @{ Authorization = "Bearer $($resposta.token)" }
 $cabecalhoAdmin = @{ Authorization = "Bearer $($respostaAdmin.token)" }
 Invoke-RestMethod -Uri "$baseUrl/setores?page=0&size=10" -Headers $cabecalho
+Invoke-RestMethod -Uri "$baseUrl/chamados?status=ABERTO&page=0&size=10" -Headers $cabecalho
 Invoke-RestMethod -Uri "$baseUrl/chamados?status=ABERTO&page=0&size=10" -Headers $cabecalhoAdmin
 ```
 
@@ -81,7 +82,19 @@ Para usar credenciais próprias, configure `ADMIN_EMAIL` e `ADMIN_PASSWORD` no a
 
 O cadastro de técnico recebe `nome`, `email`, `matricula`, `setorId` e `senha`. Na edição, omitir a senha preserva a credencial atual. Uma conta desativada perde acesso mesmo com um token emitido antes da desativação. Tokens emitidos antes desta versão precisam ser renovados pelo login.
 
-As consultas gerais de chamados estão reservadas ao administrador nesta etapa. As consultas do solicitante e do técnico serão liberadas com as regras de dono e setor. Usuários autenticados podem consultar setores e categorias para usar os cadastros nos chamados.
+### Permissões do solicitante
+
+| Operação | Endpoint |
+| --- | --- |
+| Abrir chamado | `POST /chamados` |
+| Listar próprios chamados com filtros e paginação | `GET /chamados` ou `GET /usuarios/{id}/chamados` com o próprio ID |
+| Consultar o histórico de um chamado próprio | `GET /chamados/{id}` |
+| Registrar interação em chamado próprio aberto ou em atendimento | `POST /chamados/{id}/interacoes` |
+| Cancelar chamado próprio ainda aberto | `PATCH /chamados/{id}/cancelar` |
+
+O JWT identifica quem abre o chamado, registra a interação ou cancela. A abertura recebe `titulo`, `descricao`, `local`, `categoriaId` e, opcionalmente, `prioridade`. A interação recebe `texto`. O cancelamento é enviado sem corpo.
+
+O solicitante recebe `403` ao tentar acessar diretamente um chamado de outra pessoa ou indicar outro solicitante nos filtros. Usuários autenticados podem consultar setores e categorias para usar os cadastros nos chamados.
 
 ### Coleção de requisições `.http`
 
@@ -164,7 +177,7 @@ Em um banco criado do zero, a V2 cadastra os setores COTIC e Manutenção, as ca
 | 3 | Carlos | `TECNICO` | COTIC |
 | 4 | Daniela | `TECNICO` | Manutenção |
 
-O projeto não prevê autenticação. As ações dos chamados identificam o usuário responsável no corpo da requisição, com `solicitanteId`, `tecnicoId` ou `autorId`; os services verificam as regras correspondentes.
+Os usuários carregados pela V2 ainda precisam de uma credencial para fazer login. Use o cadastro público para uma conta solicitante ou atribua uma senha inicial a um técnico pelo fluxo administrativo.
 
 ## Documentos do projeto
 

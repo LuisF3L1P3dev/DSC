@@ -65,6 +65,79 @@ class AutenticacaoControllerTest {
     private Validator validator;
 
     @Test
+    void restringeAberturaConsultaInteracaoECancelamentoAoSolicitanteAutenticado() throws Exception {
+        SolicitanteLogado ana = registrarEEntrar("ana.auth@example.com");
+        SolicitanteLogado bruno = registrarEEntrar("bruno.auth@example.com");
+        String chamadoAna = abrirComo(ana, bruno.id());
+        String chamadoBruno = abrirComo(bruno, ana.id());
+
+        mvc.perform(get("/chamados").param("status", "ABERTO").header(HttpHeaders.AUTHORIZATION, ana.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElementos").value(1))
+                .andExpect(jsonPath("$.itens[0].solicitanteId").value(ana.id()));
+        mvc.perform(get("/chamados").param("solicitanteId", Integer.toString(bruno.id()))
+                        .header(HttpHeaders.AUTHORIZATION, ana.bearer()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/usuarios/{id}/chamados", ana.id()).header(HttpHeaders.AUTHORIZATION, ana.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElementos").value(1));
+        mvc.perform(get("/usuarios/{id}/chamados", bruno.id()).header(HttpHeaders.AUTHORIZATION, ana.bearer()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(chamadoAna).header(HttpHeaders.AUTHORIZATION, ana.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.chamado.solicitanteId").value(ana.id()));
+        mvc.perform(get(chamadoBruno).header(HttpHeaders.AUTHORIZATION, ana.bearer()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        String interacao = """
+                {"texto":"Detalhes do chamado","autorId":%d}
+                """.formatted(bruno.id());
+        mvc.perform(post(chamadoAna + "/interacoes").header(HttpHeaders.AUTHORIZATION, ana.bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content(interacao))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.autorId").value(ana.id()));
+        mvc.perform(post(chamadoBruno + "/interacoes").header(HttpHeaders.AUTHORIZATION, ana.bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content(interacao))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(chamadoBruno + "/cancelar").header(HttpHeaders.AUTHORIZATION, ana.bearer()))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(chamadoAna + "/cancelar").header(HttpHeaders.AUTHORIZATION, ana.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELADO"));
+    }
+
+    private SolicitanteLogado registrarEEntrar(String email) throws Exception {
+        var cadastro = mvc.perform(post("/auth/registrar").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nome":"Solicitante de teste","email":"%s","matricula":"S1000","senha":"senha-sol"}
+                                """.formatted(email)))
+                .andExpect(status().isCreated()).andReturn();
+        var login = mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","senha":"senha-sol"}
+                                """.formatted(email)))
+                .andExpect(status().isOk()).andReturn();
+        int id = JsonPath.read(cadastro.getResponse().getContentAsString(), "$.id");
+        String token = JsonPath.read(login.getResponse().getContentAsString(), "$.token");
+        return new SolicitanteLogado(id, "Bearer " + token);
+    }
+
+    private String abrirComo(SolicitanteLogado usuario, int outroSolicitante) throws Exception {
+        return mvc.perform(post("/chamados").header(HttpHeaders.AUTHORIZATION, usuario.bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"titulo":"Teste de permissão","descricao":"Falha no laboratório","local":"Bloco A",
+                                 "categoriaId":1,"solicitanteId":%d}
+                                """.formatted(outroSolicitante)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.solicitanteId").value(usuario.id()))
+                .andReturn().getResponse().getHeader("Location");
+    }
+
+    private record SolicitanteLogado(int id, String bearer) {
+    }
+
+    @Test
     void criaAdministradorComBCryptEConservaCredencialAoRepetirSeed() throws Exception {
         String email = "admin.seed@example.com";
         String senha = "senha-de-admin-no-teste";

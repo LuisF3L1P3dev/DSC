@@ -3,10 +3,13 @@ package br.edu.ifrn.api_chamados_ifrn.repository;
 import br.edu.ifrn.api_chamados_ifrn.model.Chamado;
 import br.edu.ifrn.api_chamados_ifrn.model.Prioridade;
 import br.edu.ifrn.api_chamados_ifrn.model.Status;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -14,6 +17,10 @@ public interface ChamadoRepository extends JpaRepository<Chamado, Long> {
     boolean existsByCategoria_Setor_Id(Long setorId);
 
     boolean existsByCategoria_Id(Long categoriaId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT chamado FROM Chamado chamado WHERE chamado.id = :id")
+    Optional<Chamado> buscarParaAtualizacao(@Param("id") Long id);
 
     @Query("""
             SELECT chamado FROM Chamado chamado

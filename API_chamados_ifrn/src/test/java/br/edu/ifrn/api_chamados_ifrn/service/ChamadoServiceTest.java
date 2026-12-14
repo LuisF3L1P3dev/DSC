@@ -66,7 +66,7 @@ class ChamadoServiceTest {
         when(chamadoRepository.save(any(Chamado.class))).thenAnswer(this::salvarComId);
         LocalDateTime inicio = LocalDateTime.now().minusSeconds(1);
 
-        ChamadoResponse response = chamadoService.abrir(pedido(null));
+        ChamadoResponse response = chamadoService.abrir(pedido(null), 1L);
 
         assertThat(response.id()).isEqualTo(50L);
         assertThat(response.prioridade()).isEqualTo(Prioridade.MEDIA);
@@ -85,7 +85,7 @@ class ChamadoServiceTest {
         when(categoriaRepository.findById(1L)).thenReturn(Optional.of(categoria(1L)));
         when(chamadoRepository.save(any(Chamado.class))).thenAnswer(this::salvarComId);
 
-        ChamadoResponse response = chamadoService.abrir(pedido(Prioridade.ALTA));
+        ChamadoResponse response = chamadoService.abrir(pedido(Prioridade.ALTA), 1L);
 
         assertThat(response.prioridade()).isEqualTo(Prioridade.ALTA);
     }
@@ -94,7 +94,7 @@ class ChamadoServiceTest {
     void impedeTecnicoDeAbrirChamado() {
         when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario(1L, TipoUsuario.TECNICO)));
 
-        assertThatThrownBy(() -> chamadoService.abrir(pedido(null)))
+        assertThatThrownBy(() -> chamadoService.abrir(pedido(null), 1L))
                 .isInstanceOf(RegraNegocioException.class)
                 .hasMessage("Somente usuários do tipo SOLICITANTE podem abrir chamados.");
         verify(categoriaRepository, never()).findById(1L);
@@ -105,7 +105,7 @@ class ChamadoServiceTest {
     void rejeitaSolicitanteInexistente() {
         when(usuarioRepository.findById(1L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> chamadoService.abrir(pedido(null)))
+        assertThatThrownBy(() -> chamadoService.abrir(pedido(null), 1L))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
                 .hasMessage("Usuário não encontrado: 1");
         verify(chamadoRepository, never()).save(any());
@@ -116,7 +116,7 @@ class ChamadoServiceTest {
         when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario(1L, TipoUsuario.SOLICITANTE)));
         when(categoriaRepository.findById(1L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> chamadoService.abrir(pedido(null)))
+        assertThatThrownBy(() -> chamadoService.abrir(pedido(null), 1L))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
                 .hasMessage("Categoria não encontrada: 1");
         verify(chamadoRepository, never()).save(any());
@@ -124,7 +124,7 @@ class ChamadoServiceTest {
 
     private static ChamadoRequest pedido(Prioridade prioridade) {
         return new ChamadoRequest(
-                "Falha na rede", "Sem conexão no laboratório", "Bloco A", prioridade, 1L, 1L);
+                "Falha na rede", "Sem conexão no laboratório", "Bloco A", prioridade, 1L);
     }
 
     private static Usuario usuario(Long id, TipoUsuario tipo) {

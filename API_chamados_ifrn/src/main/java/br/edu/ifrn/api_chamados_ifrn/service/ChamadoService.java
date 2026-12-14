@@ -1,12 +1,12 @@
 package br.edu.ifrn.api_chamados_ifrn.service;
 
+import br.edu.ifrn.api_chamados_ifrn.config.UsuarioAutenticado;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoDetalheResponse;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoFiltro;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoResponse;
 import br.edu.ifrn.api_chamados_ifrn.dto.InteracaoResponse;
 import br.edu.ifrn.api_chamados_ifrn.dto.AssumirChamadoRequest;
-import br.edu.ifrn.api_chamados_ifrn.dto.CancelarChamadoRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.InteracaoRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.ResolverChamadoRequest;
 import br.edu.ifrn.api_chamados_ifrn.exception.RecursoNaoEncontradoException;
@@ -30,6 +30,7 @@ import java.util.Objects;
 import java.time.LocalDateTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,10 +56,10 @@ public class ChamadoService {
     }
 
     @Transactional
-    public ChamadoResponse abrir(ChamadoRequest request) {
-        Usuario solicitante = usuarioRepository.findById(request.solicitanteId())
+    public ChamadoResponse abrir(ChamadoRequest request, Long solicitanteId) {
+        Usuario solicitante = usuarioRepository.findById(solicitanteId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException(
-                        "Usuário não encontrado: " + request.solicitanteId()));
+                        "Usuário não encontrado: " + solicitanteId));
         if (solicitante.getTipo() != TipoUsuario.SOLICITANTE) {
             throw new RegraNegocioException("Somente usuários do tipo SOLICITANTE podem abrir chamados.");
         }
@@ -78,8 +79,7 @@ public class ChamadoService {
 
     @Transactional
     public ChamadoResponse assumir(Long chamadoId, AssumirChamadoRequest request) {
-        Chamado chamado = chamadoRepository.findById(chamadoId)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Chamado não encontrado: " + chamadoId));
+        Chamado chamado = obterParaAtualizacao(chamadoId);
         if (chamado.getStatus() != Status.ABERTO) {
             throw new RegraNegocioException("Somente chamados com status ABERTO podem ser assumidos.");
         }
@@ -104,8 +104,7 @@ public class ChamadoService {
 
     @Transactional
     public ChamadoResponse resolver(Long chamadoId, ResolverChamadoRequest request) {
-        Chamado chamado = chamadoRepository.findById(chamadoId)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Chamado n\u00e3o encontrado: " + chamadoId));
+        Chamado chamado = obterParaAtualizacao(chamadoId);
         if (chamado.getStatus() != Status.EM_ATENDIMENTO) {
             throw new RegraNegocioException("Somente chamados em atendimento podem ser resolvidos.");
         }
@@ -123,38 +122,34 @@ public class ChamadoService {
     }
 
     @Transactional
-    public ChamadoResponse cancelar(Long chamadoId, CancelarChamadoRequest request) {
-        Chamado chamado = chamadoRepository.findById(chamadoId)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Chamado n\u00e3o encontrado: " + chamadoId));
+    public ChamadoResponse cancelar(Long chamadoId, Long solicitanteId) {
+        Chamado chamado = obterParaAtualizacao(chamadoId);
+        if (!chamado.getSolicitante().getId().equals(solicitanteId)) {
+            throw new AccessDeniedException("Este chamado pertence a outro solicitante.");
+        }
         if (chamado.getStatus() != Status.ABERTO) {
             throw new RegraNegocioException("Somente chamados com status ABERTO podem ser cancelados.");
         }
-        if (!Objects.equals(chamado.getSolicitante().getId(), request.solicitanteId())) {
-            throw new RegraNegocioException("Somente o solicitante do chamado pode cancel\u00e1-lo.");
-        }
-
         chamado.setStatus(Status.CANCELADO);
         return chamadoMapper.toResponse(chamadoRepository.save(chamado));
     }
 
     @Transactional
-    public InteracaoResponse registrarInteracao(Long chamadoId, InteracaoRequest request) {
-        Chamado chamado = chamadoRepository.findById(chamadoId)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Chamado n\u00e3o encontrado: " + chamadoId));
+    public InteracaoResponse registrarInteracao(Long chamadoId, InteracaoRequest request, Long autorId) {
+        Chamado chamado = obterParaAtualizacao(chamadoId);
+        boolean autorEhSolicitante = Objects.equals(chamado.getSolicitante().getId(), autorId);
+        boolean autorEhTecnicoAtribuido = chamado.getTecnico() != null
+                && Objects.equals(chamado.getTecnico().getId(), autorId);
+        if (!autorEhSolicitante && !autorEhTecnicoAtribuido) {
+            throw new AccessDeniedException("Somente participantes podem interagir com o chamado.");
+        }
         if (chamado.getStatus() == Status.RESOLVIDO || chamado.getStatus() == Status.CANCELADO) {
             throw new RegraNegocioException("Chamados resolvidos ou cancelados n\u00e3o aceitam novas intera\u00e7\u00f5es.");
         }
 
-        Usuario autor = usuarioRepository.findById(request.autorId())
+        Usuario autor = usuarioRepository.findById(autorId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException(
-                        "Usu\u00e1rio n\u00e3o encontrado: " + request.autorId()));
-        boolean autorEhSolicitante = Objects.equals(chamado.getSolicitante().getId(), autor.getId());
-        boolean autorEhTecnicoAtribuido = chamado.getTecnico() != null
-                && Objects.equals(chamado.getTecnico().getId(), autor.getId());
-        if (!autorEhSolicitante && !autorEhTecnicoAtribuido) {
-            throw new RegraNegocioException(
-                    "Somente o solicitante ou o t\u00e9cnico atribu\u00eddo podem interagir com o chamado.");
-        }
+                        "Usu\u00e1rio n\u00e3o encontrado: " + autorId));
 
         Interacao interacao = interacaoMapper.toEntity(request);
         interacao.setDataHora(LocalDateTime.now());
@@ -164,14 +159,19 @@ public class ChamadoService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ChamadoResponse> listar(ChamadoFiltro filtro, Pageable pageable) {
+    public Page<ChamadoResponse> listar(ChamadoFiltro filtro, Pageable pageable, UsuarioAutenticado usuario) {
+        Long solicitanteAutenticado = escopoSolicitante(usuario);
+        if (filtro.solicitanteId() != null) {
+            exigirMesmoSolicitante(solicitanteAutenticado, filtro.solicitanteId());
+        }
+        Long solicitanteId = solicitanteAutenticado == null ? filtro.solicitanteId() : solicitanteAutenticado;
         validarPeriodo(filtro.dataInicio(), filtro.dataFim());
         Page<Chamado> chamados = chamadoRepository.buscarComFiltros(
                 filtro.status(),
                 filtro.prioridade(),
                 filtro.setorId(),
                 filtro.categoriaId(),
-                filtro.solicitanteId(),
+                solicitanteId,
                 filtro.tecnicoId(),
                 filtro.dataInicio(),
                 filtro.dataFim(),
@@ -180,9 +180,10 @@ public class ChamadoService {
     }
 
     @Transactional(readOnly = true)
-    public ChamadoDetalheResponse buscarPorId(Long id) {
+    public ChamadoDetalheResponse buscarPorId(Long id, UsuarioAutenticado usuario) {
         Chamado chamado = chamadoRepository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Chamado não encontrado: " + id));
+        exigirMesmoSolicitante(escopoSolicitante(usuario), chamado.getSolicitante().getId());
 
         List<Interacao> interacoes = chamado.getInteracoes().stream()
                 .sorted(Comparator.comparing(Interacao::getDataHora).thenComparing(Interacao::getId))
@@ -191,7 +192,9 @@ public class ChamadoService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ChamadoResponse> listarPorUsuario(Long usuarioId, Status status, Pageable pageable) {
+    public Page<ChamadoResponse> listarPorUsuario(Long usuarioId, Status status, Pageable pageable,
+            UsuarioAutenticado autenticado) {
+        exigirMesmoSolicitante(escopoSolicitante(autenticado), usuarioId);
         Usuario usuario = usuarioRepository.findById(usuarioId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado: " + usuarioId));
 
@@ -206,6 +209,25 @@ public class ChamadoService {
                     : chamadoRepository.findByTecnico_IdAndStatus(usuarioId, status, pageable);
         }
         return chamados.map(chamadoMapper::toResponse);
+    }
+
+    private Chamado obterParaAtualizacao(Long id) {
+        return chamadoRepository.buscarParaAtualizacao(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Chamado não encontrado: " + id));
+    }
+
+    private Long escopoSolicitante(UsuarioAutenticado usuario) {
+        return switch (usuario.perfil()) {
+            case ADMIN -> null;
+            case SOLICITANTE -> usuario.id();
+            case TECNICO -> throw new AccessDeniedException("Perfil sem acesso a esta consulta.");
+        };
+    }
+
+    private void exigirMesmoSolicitante(Long solicitanteAutenticado, Long solicitanteDoRecurso) {
+        if (solicitanteAutenticado != null && !solicitanteAutenticado.equals(solicitanteDoRecurso)) {
+            throw new AccessDeniedException("Este chamado pertence a outro solicitante.");
+        }
     }
 
     private void validarPeriodo(LocalDateTime dataInicio, LocalDateTime dataFim) {

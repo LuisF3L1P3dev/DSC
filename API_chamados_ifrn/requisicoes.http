@@ -208,7 +208,6 @@ Content-Type: application/json
   "descricao": "O computador do laboratório está sem conexão.",
   "local": "Laboratório de Informática",
   "prioridade": "ALTA",
-  "solicitanteId": {{exemploSolicitanteId}},
   "categoriaId": {{exemploCategoriaId}}
 }
 
@@ -217,13 +216,13 @@ Content-Type: application/json
     client.global.set("exemploChamadoId", String(response.body.id));
 %}
 
-### 21 — Listar chamados com paginação (200)
+### 21 — Solicitante lista os próprios chamados (200)
 GET {{baseUrl}}/chamados?page=0&size=10&sort=dataAbertura,desc
-Authorization: Bearer {{tokenAdmin}}
+Authorization: Bearer {{tokenApi}}
 
 ### 22 — Consultar chamado com seu histórico (200)
 GET {{baseUrl}}/chamados/{{exemploChamadoId}}
-Authorization: Bearer {{tokenAdmin}}
+Authorization: Bearer {{tokenApi}}
 
 ### 23 — Solicitante registra uma interação (201)
 POST {{baseUrl}}/chamados/{{exemploChamadoId}}/interacoes
@@ -231,8 +230,7 @@ Authorization: Bearer {{tokenApi}}
 Content-Type: application/json
 
 {
-  "texto": "O problema também ocorre após reiniciar o computador.",
-  "autorId": {{exemploSolicitanteId}}
+  "texto": "O problema também ocorre após reiniciar o computador."
 }
 
 ### 24 — Técnico do setor assume o chamado (200)
@@ -251,8 +249,7 @@ Authorization: Bearer {{tokenTecnico}}
 Content-Type: application/json
 
 {
-  "texto": "Identificado defeito no cabo de rede. Vou substituí-lo.",
-  "autorId": {{exemploTecnicoId}}
+  "texto": "Identificado defeito no cabo de rede. Vou substituí-lo."
 }
 
 ### 26 — Listar chamados combinando todos os filtros (200)
@@ -273,7 +270,7 @@ Authorization: Bearer {{tokenAdmin}}
 
 ### 27 — Listar chamados do solicitante com filtro por status (200)
 GET {{baseUrl}}/usuarios/{{exemploSolicitanteId}}/chamados?status=EM_ATENDIMENTO&page=0&size=10&sort=dataAbertura,desc
-Authorization: Bearer {{tokenAdmin}}
+Authorization: Bearer {{tokenApi}}
 
 ### 28 — Listar chamados atribuídos ao técnico (200)
 GET {{baseUrl}}/usuarios/{{exemploTecnicoId}}/chamados?status=EM_ATENDIMENTO&page=0&size=10&sort=dataAbertura,desc
@@ -281,7 +278,7 @@ Authorization: Bearer {{tokenAdmin}}
 
 ### 29 — Conferir as duas interações no histórico (200)
 GET {{baseUrl}}/chamados/{{exemploChamadoId}}
-Authorization: Bearer {{tokenAdmin}}
+Authorization: Bearer {{tokenApi}}
 
 ### 30 — Resolver chamado com o técnico atribuído (200)
 # O status passa para RESOLVIDO e dataFechamento é preenchida.
@@ -296,7 +293,7 @@ Content-Type: application/json
 
 ### 31 — Conferir solução e histórico após resolver (200)
 GET {{baseUrl}}/chamados/{{exemploChamadoId}}
-Authorization: Bearer {{tokenAdmin}}
+Authorization: Bearer {{tokenApi}}
 
 ### 32 — Abrir outro chamado para demonstrar cancelamento (201)
 # Sem prioridade no corpo, o service usa MEDIA.
@@ -308,7 +305,6 @@ Content-Type: application/json
   "titulo": "Solicitação duplicada — exemplo HTTP",
   "descricao": "Chamado aberto para demonstrar o cancelamento pelo solicitante.",
   "local": "Laboratório de Informática",
-  "solicitanteId": {{exemploSolicitanteId}},
   "categoriaId": {{exemploCategoriaId}}
 }
 
@@ -320,15 +316,10 @@ Content-Type: application/json
 ### 33 — Próprio solicitante cancela enquanto está ABERTO (200)
 PATCH {{baseUrl}}/chamados/{{exemploChamadoCancelamentoId}}/cancelar
 Authorization: Bearer {{tokenApi}}
-Content-Type: application/json
-
-{
-  "solicitanteId": {{exemploSolicitanteId}}
-}
 
 ### 34 — Listar chamados cancelados do solicitante (200)
 GET {{baseUrl}}/usuarios/{{exemploSolicitanteId}}/chamados?status=CANCELADO&page=0&size=10&sort=dataAbertura,desc
-Authorization: Bearer {{tokenAdmin}}
+Authorization: Bearer {{tokenApi}}
 
 ### 35 — Exemplo de validação: título em branco (400 esperado)
 POST {{baseUrl}}/chamados
@@ -339,15 +330,18 @@ Content-Type: application/json
   "titulo": " ",
   "descricao": "Exemplo de dados inválidos.",
   "local": "Sala 1",
-  "solicitanteId": {{exemploSolicitanteId}},
   "categoriaId": {{exemploCategoriaId}}
 }
 
-### 36 — Exemplo de recurso inexistente (404 esperado)
+### 36 — Solicitante tenta listar os chamados de outro usuário (403 esperado)
+GET {{baseUrl}}/usuarios/{{exemploTecnicoId}}/chamados
+Authorization: Bearer {{tokenApi}}
+
+### 37 — Exemplo de recurso inexistente (404 esperado)
 GET {{baseUrl}}/chamados/9223372036854775807
 Authorization: Bearer {{tokenAdmin}}
 
-### 37 — Exemplo de conflito: e-mail já cadastrado (409 esperado)
+### 38 — Exemplo de conflito: e-mail já cadastrado (409 esperado)
 POST {{baseUrl}}/usuarios
 Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
@@ -360,15 +354,15 @@ Content-Type: application/json
   "senha": "{{senhaExemplo}}"
 }
 
-### 38 — Exemplo de bloqueio: categoria com chamados (409 esperado)
+### 39 — Exemplo de bloqueio: categoria com chamados (409 esperado)
 DELETE {{baseUrl}}/categorias/{{exemploCategoriaId}}
 Authorization: Bearer {{tokenAdmin}}
 
-### 39 — Exemplo de bloqueio: setor com vínculos (409 esperado)
+### 40 — Exemplo de bloqueio: setor com vínculos (409 esperado)
 DELETE {{baseUrl}}/setores/{{exemploSetorId}}
 Authorization: Bearer {{tokenAdmin}}
 
-### 40 — Cadastrar setor descartável para demonstrar DELETE com sucesso (201)
+### 41 — Cadastrar setor descartável para demonstrar DELETE com sucesso (201)
 POST {{baseUrl}}/setores
 Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
@@ -383,7 +377,7 @@ Content-Type: application/json
     client.global.set("exemploSetorDescartavelId", String(response.body.id));
 %}
 
-### 41 — Cadastrar categoria descartável sem chamados (201)
+### 42 — Cadastrar categoria descartável sem chamados (201)
 POST {{baseUrl}}/categorias
 Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
@@ -399,18 +393,18 @@ Content-Type: application/json
     client.global.set("exemploCategoriaDescartavelId", String(response.body.id));
 %}
 
-### 42 — Excluir categoria sem chamados (204, sem corpo)
+### 43 — Excluir categoria sem chamados (204, sem corpo)
 DELETE {{baseUrl}}/categorias/{{exemploCategoriaDescartavelId}}
 Authorization: Bearer {{tokenAdmin}}
 
-### 43 — Excluir setor que ficou sem vínculos (204, sem corpo)
+### 44 — Excluir setor que ficou sem vínculos (204, sem corpo)
 DELETE {{baseUrl}}/setores/{{exemploSetorDescartavelId}}
 Authorization: Bearer {{tokenAdmin}}
 
-### 44 — Administrador desativa o técnico (200)
+### 45 — Administrador desativa o técnico (200)
 PATCH {{baseUrl}}/usuarios/{{exemploTecnicoId}}/desativar
 Authorization: Bearer {{tokenAdmin}}
 
-### 45 — Token do técnico desativado perde acesso (401)
+### 46 — Token do técnico desativado perde acesso (401)
 GET {{baseUrl}}/setores
 Authorization: Bearer {{tokenTecnico}}
