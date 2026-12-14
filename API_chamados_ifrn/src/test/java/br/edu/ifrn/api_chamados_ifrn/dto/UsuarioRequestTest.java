@@ -2,7 +2,6 @@ package br.edu.ifrn.api_chamados_ifrn.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import java.util.Set;
@@ -14,9 +13,9 @@ class UsuarioRequestTest {
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     @Test
-    void aceitaSolicitanteSemSetor() {
+    void permiteOmitirSenhaNaEdicao() {
         UsuarioRequest request = new UsuarioRequest(
-                "Ana Silva", "ana@ifrn.edu.br", "2026001", TipoUsuario.SOLICITANTE, null);
+                "Ana Silva", "ana@ifrn.edu.br", "2026001", 1L, null);
 
         assertThat(validator.validate(request)).isEmpty();
     }
@@ -24,7 +23,7 @@ class UsuarioRequestTest {
     @Test
     void aceitaTecnicoComSetorPositivo() {
         UsuarioRequest request = new UsuarioRequest(
-                "Carlos Lima", "carlos@ifrn.edu.br", "2026002", TipoUsuario.TECNICO, 1L);
+                "Carlos Lima", "carlos@ifrn.edu.br", "2026002", 1L, "senha-de-teste");
 
         assertThat(validator.validate(request)).isEmpty();
     }
@@ -37,14 +36,13 @@ class UsuarioRequestTest {
                 .map(violacao -> violacao.getPropertyPath().toString())
                 .collect(Collectors.toSet());
 
-        assertThat(camposInvalidos).contains("nome", "email", "matricula", "tipo");
-        assertThat(camposInvalidos).doesNotContain("setorId");
+        assertThat(camposInvalidos).contains("nome", "email", "matricula", "setorId");
     }
 
     @Test
     void rejeitaIdDeSetorZeroOuNegativo() {
         UsuarioRequest request = new UsuarioRequest(
-                "Ana Silva", "ana@ifrn.edu.br", "2026001", TipoUsuario.SOLICITANTE, 0L);
+                "Ana Silva", "ana@ifrn.edu.br", "2026001", 0L, null);
 
         assertThat(validator.validate(request))
                 .extracting(violacao -> violacao.getPropertyPath().toString())

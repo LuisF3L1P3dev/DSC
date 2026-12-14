@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.hamcrest.Matchers.nullValue;
 
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
@@ -22,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(properties = "spring.jpa.open-in-view=false")
 @AutoConfigureMockMvc
-@WithMockUser
+@WithMockUser(roles = "ADMIN")
 @Transactional
 class UsuarioControllerTest {
 
@@ -33,39 +32,35 @@ class UsuarioControllerTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void cadastroLegadoImpedeAtribuicaoEAlteracaoDeAdmin() throws Exception {
-        String administrador = """
-                {"nome":"Admin","email":"admin@example.com","matricula":"2026999","tipo":"ADMIN"}
+    void protegeContasQueNaoSaoDeTecnicos() throws Exception {
+        String dados = """
+                {"nome":"Conta","email":"conta@example.com","matricula":"2026999","setorId":1}
                 """;
-
-        mvc.perform(post("/usuarios").contentType(MediaType.APPLICATION_JSON).content(administrador))
-                .andExpect(status().isBadRequest());
-        mvc.perform(put("/usuarios/2").contentType(MediaType.APPLICATION_JSON).content(administrador))
-                .andExpect(status().isBadRequest());
+        mvc.perform(put("/usuarios/2").contentType(MediaType.APPLICATION_JSON).content(dados))
+                .andExpect(status().isConflict());
 
         jdbcTemplate.update("UPDATE usuario SET tipo = 'ADMIN', senha_hash = ? WHERE id = 1", "hash-de-teste");
-
         mvc.perform(get("/usuarios/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tipo").value("ADMIN"))
                 .andExpect(jsonPath("$.senhaHash").doesNotHaveJsonPath());
-        mvc.perform(put("/usuarios/1").contentType(MediaType.APPLICATION_JSON)
-                        .content(administrador.replace("ADMIN", "SOLICITANTE")))
-                .andExpect(status().isBadRequest());
+        mvc.perform(put("/usuarios/1").contentType(MediaType.APPLICATION_JSON).content(dados))
+                .andExpect(status().isConflict());
     }
 
     @Test
-    void cadastraConsultaEAtualizaUsuario() throws Exception {
+    void cadastraConsultaEAtualizaTecnico() throws Exception {
         MvcResult criada = mvc.perform(post("/usuarios").contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nome":"Joao Silva","email":"joao@example.com",
-                                 "matricula":"2026100","tipo":"SOLICITANTE"}
+                                 "matricula":"2026100","setorId":1,"senha":"senha-de-teste","tipo":"ADMIN"}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
                 .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.nome").value("Joao Silva"))
-                .andExpect(jsonPath("$.setorId").value(nullValue()))
+                .andExpect(jsonPath("$.setorId").value(1))
+                .andExpect(jsonPath("$.tipo").value("TECNICO"))
                 .andReturn();
 
         String caminho = criada.getResponse().getHeader("Location");
@@ -77,10 +72,11 @@ class UsuarioControllerTest {
         mvc.perform(put(caminho).contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nome":"Joao Atualizado","email":"joao@example.com",
-                                 "matricula":"2026100","tipo":"SOLICITANTE"}
+                                 "matricula":"2026100","setorId":2}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nome").value("Joao Atualizado"))
+                .andExpect(jsonPath("$.setorId").value(2))
                 .andExpect(jsonPath("$.id").value(id));
     }
 
@@ -130,7 +126,7 @@ class UsuarioControllerTest {
         mvc.perform(post("/usuarios").contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nome":"Novo","email":"ANA@EXAMPLE.COM","matricula":"3",
-                                 "tipo":"SOLICITANTE"}
+                                 "setorId":1,"senha":"senha-de-teste"}
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409));

@@ -8,5 +8,6 @@ public record UsuarioResponse(
         String email,
         String matricula,
         TipoUsuario tipo,
-        Long setorId) {
+        Long setorId,
+        boolean ativo) {
 }

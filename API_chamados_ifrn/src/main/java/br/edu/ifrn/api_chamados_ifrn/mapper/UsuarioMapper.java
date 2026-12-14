@@ -1,5 +1,6 @@
 package br.edu.ifrn.api_chamados_ifrn.mapper;
 
+import br.edu.ifrn.api_chamados_ifrn.dto.RegistroRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.UsuarioRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.UsuarioResponse;
 import br.edu.ifrn.api_chamados_ifrn.model.Usuario;
@@ -20,8 +21,18 @@ public interface UsuarioMapper {
     @Mapping(target = "senhaHash", ignore = true)
     @Mapping(target = "ativo", ignore = true)
     @Mapping(target = "authorities", ignore = true)
+    @Mapping(target = "tipo", constant = "TECNICO")
     Usuario toEntity(UsuarioRequest request);
 
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "setor", ignore = true)
+    @Mapping(target = "senhaHash", ignore = true)
+    @Mapping(target = "ativo", ignore = true)
+    @Mapping(target = "authorities", ignore = true)
+    @Mapping(target = "tipo", constant = "SOLICITANTE")
+    Usuario toEntity(RegistroRequest request);
+
     @InheritConfiguration(name = "toEntity")
+    @Mapping(target = "tipo", ignore = true)
     void atualizar(UsuarioRequest request, @MappingTarget Usuario usuario);
 }

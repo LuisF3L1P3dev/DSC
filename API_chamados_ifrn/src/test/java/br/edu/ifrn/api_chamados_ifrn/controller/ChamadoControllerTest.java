@@ -28,7 +28,7 @@ import java.time.LocalDateTime;
 
 @SpringBootTest(properties = "spring.jpa.open-in-view=false")
 @AutoConfigureMockMvc
-@WithMockUser
+@WithMockUser(roles = {"ADMIN", "SOLICITANTE", "TECNICO"})
 @Transactional
 class ChamadoControllerTest {
 

@@ -10,9 +10,12 @@ import br.edu.ifrn.api_chamados_ifrn.model.Setor;
 import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import br.edu.ifrn.api_chamados_ifrn.model.Usuario;
 import br.edu.ifrn.api_chamados_ifrn.repository.UsuarioRepository;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,20 +25,26 @@ public class UsuarioService {
     private final UsuarioRepository usuarioRepository;
     private final SetorService setorService;
     private final UsuarioMapper usuarioMapper;
+    private final PasswordEncoder passwordEncoder;
 
-    public UsuarioService(UsuarioRepository usuarioRepository, SetorService setorService, UsuarioMapper usuarioMapper) {
+    public UsuarioService(UsuarioRepository usuarioRepository, SetorService setorService, UsuarioMapper usuarioMapper,
+            PasswordEncoder passwordEncoder) {
         this.usuarioRepository = usuarioRepository;
         this.setorService = setorService;
         this.usuarioMapper = usuarioMapper;
+        this.passwordEncoder = passwordEncoder;
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public UsuarioResponse cadastrar(UsuarioRequest request) {
-        Setor setor = obterSetor(request);
+        String email = request.email().toLowerCase(Locale.ROOT);
+        validarEmailUnico(email, null);
+        Setor setor = setorService.obter(request.setorId());
         Usuario usuario = usuarioMapper.toEntity(request);
         usuario.setSetor(setor);
-        usuario.setEmail(request.email().toLowerCase(Locale.ROOT));
-        validarEmailUnico(usuario.getEmail(), null);
+        usuario.setEmail(email);
+        usuario.setSenhaHash(gerarHash(request.senha()));
         return usuarioMapper.toResponse(usuarioRepository.save(usuario));
     }
 
@@ -43,8 +52,8 @@ public class UsuarioService {
     public UsuarioResponse registrarSolicitante(RegistroRequest request, String senhaHash) {
         String email = request.email().toLowerCase(Locale.ROOT);
         validarEmailUnico(email, null);
-        Usuario usuario = usuarioMapper.toEntity(
-                new UsuarioRequest(request.nome(), email, request.matricula(), TipoUsuario.SOLICITANTE, null));
+        Usuario usuario = usuarioMapper.toEntity(request);
+        usuario.setEmail(email);
         usuario.setSenhaHash(senhaHash);
         return usuarioMapper.toResponse(usuarioRepository.save(usuario));
     }
@@ -81,21 +90,28 @@ public class UsuarioService {
         return usuarios.map(usuarioMapper::toResponse);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public UsuarioResponse atualizar(Long id, UsuarioRequest request) {
-        Usuario usuario = obter(id);
-        if (usuario.getTipo() == TipoUsuario.ADMIN) {
-            throw new IllegalArgumentException("Administradores não podem ser alterados por este cadastro.");
-        }
-        if (usuario.getSenhaHash() != null) {
-            throw new RegraNegocioException("Contas com credencial não podem ser alteradas por este cadastro.");
-        }
-        Setor setor = obterSetor(request);
+        Usuario usuario = obterTecnicoParaAtualizacao(id);
+        String email = request.email().toLowerCase(Locale.ROOT);
+        validarEmailUnico(email, id);
+        Setor setor = setorService.obter(request.setorId());
         usuarioMapper.atualizar(request, usuario);
         usuario.setSetor(setor);
-        usuario.setEmail(request.email().toLowerCase(Locale.ROOT));
-        validarEmailUnico(usuario.getEmail(), id);
+        usuario.setEmail(email);
+        if (request.senha() != null) {
+            usuario.setSenhaHash(gerarHash(request.senha()));
+        }
         return usuarioMapper.toResponse(usuarioRepository.save(usuario));
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public UsuarioResponse desativar(Long id) {
+        Usuario tecnico = obterTecnicoParaAtualizacao(id);
+        tecnico.setAtivo(false);
+        return usuarioMapper.toResponse(tecnico);
     }
 
     private Usuario obter(Long id) {
@@ -103,18 +119,23 @@ public class UsuarioService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado: " + id));
     }
 
-    private Setor obterSetor(UsuarioRequest request) {
-        if (request.tipo() == null) {
-            throw new IllegalArgumentException("O tipo de usuário é obrigatório.");
+    private Usuario obterTecnicoParaAtualizacao(Long id) {
+        Usuario usuario = usuarioRepository.buscarParaAtualizacao(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado: " + id));
+        if (usuario.getTipo() != TipoUsuario.TECNICO) {
+            throw new RegraNegocioException("Somente contas de técnicos podem ser alteradas por este cadastro.");
         }
-        if (request.tipo() == TipoUsuario.ADMIN) {
-            throw new IllegalArgumentException("O perfil ADMIN não pode ser atribuído por este cadastro.");
-        }
-        if (request.tipo() == TipoUsuario.TECNICO && request.setorId() == null) {
-            throw new IllegalArgumentException("Técnicos devem estar vinculados a um setor.");
-        }
+        return usuario;
+    }
 
-        return request.setorId() == null ? null : setorService.obter(request.setorId());
+    private String gerarHash(String senha) {
+        if (senha == null || senha.isBlank()) {
+            throw new IllegalArgumentException("Informe uma senha para o técnico.");
+        }
+        if (senha.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("A senha deve ter no máximo 72 bytes em UTF-8.");
+        }
+        return passwordEncoder.encode(senha);
     }
 
     private void validarEmailUnico(String email, Long idIgnorado) {

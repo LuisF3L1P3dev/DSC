@@ -4,6 +4,7 @@ import static br.edu.ifrn.api_chamados_ifrn.config.AutenticacaoConfig.EMISSOR_JW
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -92,6 +93,43 @@ class AutenticacaoControllerTest {
                                 {"nome":"Setor autorizado","sigla":"TESTE-AUTH-ADMIN"}
                                 """))
                 .andExpect(status().isCreated());
+        String bearerAdmin = "Bearer " + token;
+        mvc.perform(get("/chamados").header(HttpHeaders.AUTHORIZATION, bearerAdmin))
+                .andExpect(status().isOk());
+        mvc.perform(post("/chamados").header(HttpHeaders.AUTHORIZATION, bearerAdmin))
+                .andExpect(status().isForbidden());
+
+        var cadastro = mvc.perform(post("/usuarios").header(HttpHeaders.AUTHORIZATION, bearerAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nome":"Técnico de teste","email":"tecnico.auth@example.com",
+                                 "matricula":"T1000","setorId":1,"senha":"senha-do-tecnico"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tipo").value("TECNICO"))
+                .andExpect(jsonPath("$.senhaHash").doesNotHaveJsonPath())
+                .andReturn();
+        String caminhoTecnico = cadastro.getResponse().getHeader("Location");
+        String loginTecnico = """
+                {"email":"tecnico.auth@example.com","senha":"senha-do-tecnico"}
+                """;
+        var login = mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON).content(loginTecnico))
+                .andExpect(status().isOk()).andReturn();
+        String tokenTecnico = JsonPath.read(login.getResponse().getContentAsString(), "$.token");
+        String bearerTecnico = "Bearer " + tokenTecnico;
+        mvc.perform(get("/setores").header(HttpHeaders.AUTHORIZATION, bearerTecnico))
+                .andExpect(status().isOk());
+        mvc.perform(get("/chamados").header(HttpHeaders.AUTHORIZATION, bearerTecnico))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(caminhoTecnico + "/desativar").header(HttpHeaders.AUTHORIZATION, bearerTecnico))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(caminhoTecnico + "/desativar").header(HttpHeaders.AUTHORIZATION, bearerAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ativo").value(false));
+        mvc.perform(get("/setores").header(HttpHeaders.AUTHORIZATION, bearerTecnico))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON).content(loginTecnico))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -175,7 +213,7 @@ class AutenticacaoControllerTest {
                                 {"nome":"Marina","email":"outro@example.com","matricula":"2026999",
                                  "tipo":"TECNICO","setorId":1}
                                 """))
-                .andExpect(status().isConflict());
+                .andExpect(status().isForbidden());
         mvc.perform(post("/auth/registrar").contentType(MediaType.APPLICATION_JSON).content(registro))
                 .andExpect(status().isConflict());
     }
@@ -202,8 +240,11 @@ class AutenticacaoControllerTest {
     @Test
     void rejeitaTokenExpiradoSemExpiracaoComEmissorDiferenteOuAssinaturaAdulterada() throws Exception {
         Instant agora = Instant.now();
+        var usuario = usuarioRepository.findById(1L).orElseThrow();
+        usuario.setSenhaHash(passwordEncoder.encode("senha-de-teste"));
+        usuarioRepository.flush();
         var base = JwtClaimsSet.builder().issuer(EMISSOR_JWT)
-                .subject("ana@example.com").claim("perfil", "SOLICITANTE");
+                .subject(usuario.getEmail()).claim("perfil", "SOLICITANTE").claim("uid", usuario.getId().toString());
         var cabecalho = JwsHeader.with(MacAlgorithm.HS256).build();
         String semExpiracao = jwtEncoder.encode(JwtEncoderParameters.from(cabecalho, base.build())).getTokenValue();
         String expirado = jwtEncoder.encode(JwtEncoderParameters.from(
@@ -212,13 +253,15 @@ class AutenticacaoControllerTest {
                 cabecalho, base.issuer("outro-emissor").expiresAt(agora.plusSeconds(60)).build())).getTokenValue();
         String valido = jwtEncoder.encode(JwtEncoderParameters.from(
                 cabecalho, base.issuer(EMISSOR_JWT).build())).getTokenValue();
+        mvc.perform(get("/setores").header(HttpHeaders.AUTHORIZATION, "Bearer " + valido))
+                .andExpect(status().isOk());
         int inicioAssinatura = valido.lastIndexOf('.') + 1;
         String adulterado = valido.substring(0, inicioAssinatura)
                 + (valido.charAt(inicioAssinatura) == 'A' ? 'B' : 'A')
                 + valido.substring(inicioAssinatura + 1);
 
         for (String token : new String[]{expirado, semExpiracao, outroEmissor, adulterado}) {
-            mvc.perform(get("/chamados").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+            mvc.perform(get("/setores").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.mensagem").value("Token Bearer ausente ou inválido."));
         }

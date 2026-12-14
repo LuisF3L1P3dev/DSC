@@ -27,12 +27,13 @@ Quando aparecer a mensagem de aplicação iniciada (`Started ApiChamadosIfrnAppl
 
 ### Exemplos de consulta no PowerShell
 
-Depois do cadastro e login abaixo, use o token para listar setores e chamados:
+Depois do cadastro e login abaixo, use o token para listar setores e o token do administrador para listar chamados.
 
 ```powershell
 $cabecalho = @{ Authorization = "Bearer $($resposta.token)" }
+$cabecalhoAdmin = @{ Authorization = "Bearer $($respostaAdmin.token)" }
 Invoke-RestMethod -Uri "$baseUrl/setores?page=0&size=10" -Headers $cabecalho
-Invoke-RestMethod -Uri "$baseUrl/chamados?status=ABERTO&page=0&size=10" -Headers $cabecalho
+Invoke-RestMethod -Uri "$baseUrl/chamados?status=ABERTO&page=0&size=10" -Headers $cabecalhoAdmin
 ```
 
 As páginas começam em `0`. O tamanho padrão é de 10 itens e o limite é de 50. Em um banco novo, a listagem de chamados estará vazia até que um chamado seja aberto.
@@ -66,6 +67,21 @@ $respostaAdmin = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/login" -Cont
 ```
 
 Para usar credenciais próprias, configure `ADMIN_EMAIL` e `ADMIN_PASSWORD` no ambiente antes de subir o Compose pela primeira vez. A senha é gravada com BCrypt. Reiniciar o serviço ou alterar `ADMIN_PASSWORD` no ambiente preserva o hash da conta já criada. Se o e-mail estiver em uso por um solicitante ou técnico, a inicialização falha e o perfil da conta é preservado. Fora do Compose, informe as duas variáveis para ativar o cadastro inicial.
+
+### Permissões do administrador
+
+| Operação | Endpoint |
+| --- | --- |
+| Cadastrar, editar e excluir setores e categorias | `POST`, `PUT` e `DELETE` em `/setores` e `/categorias` |
+| Cadastrar um técnico com setor e senha inicial | `POST /usuarios` |
+| Editar um técnico, incluindo o setor e, opcionalmente, a senha | `PUT /usuarios/{id}` |
+| Desativar um técnico preservando o histórico | `PATCH /usuarios/{id}/desativar` |
+| Consultar usuários e seus chamados | `GET /usuarios`, `GET /usuarios/{id}` e `GET /usuarios/{id}/chamados` |
+| Listar todos os chamados e consultar detalhes | `GET /chamados` e `GET /chamados/{id}` |
+
+O cadastro de técnico recebe `nome`, `email`, `matricula`, `setorId` e `senha`. Na edição, omitir a senha preserva a credencial atual. Uma conta desativada perde acesso mesmo com um token emitido antes da desativação. Tokens emitidos antes desta versão precisam ser renovados pelo login.
+
+As consultas gerais de chamados estão reservadas ao administrador nesta etapa. As consultas do solicitante e do técnico serão liberadas com as regras de dono e setor. Usuários autenticados podem consultar setores e categorias para usar os cadastros nos chamados.
 
 ### Coleção de requisições `.http`
 

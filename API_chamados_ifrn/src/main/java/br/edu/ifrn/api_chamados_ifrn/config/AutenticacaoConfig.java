@@ -1,6 +1,7 @@
 package br.edu.ifrn.api_chamados_ifrn.config;
 
 import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
+import br.edu.ifrn.api_chamados_ifrn.repository.UsuarioRepository;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Arrays;
@@ -17,7 +18,10 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -33,6 +37,7 @@ public class AutenticacaoConfig {
 
     public static final String EMISSOR_JWT = "api-chamados-ifrn";
     public static final String CLAIM_PERFIL = "perfil";
+    public static final String CLAIM_USUARIO_ID = "uid";
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -68,7 +73,7 @@ public class AutenticacaoConfig {
     }
 
     @Bean
-    public JwtDecoder jwtDecoder(SecretKey jwtSigningKey) {
+    public JwtDecoder jwtDecoder(SecretKey jwtSigningKey, UsuarioRepository usuarioRepository) {
         var decoder = NimbusJwtDecoder.withSecretKey(jwtSigningKey).macAlgorithm(MacAlgorithm.HS256).build();
         var validade = new JwtTimestampValidator(Duration.ZERO);
         validade.setAllowEmptyExpiryClaim(false);
@@ -78,7 +83,20 @@ public class AutenticacaoConfig {
                 new JwtClaimValidator<>(JwtClaimNames.SUB,
                         valor -> valor instanceof String email && StringUtils.hasText(email)),
                 new JwtClaimValidator<>(CLAIM_PERFIL,
-                        valor -> Arrays.stream(TipoUsuario.values()).anyMatch(tipo -> tipo.name().equals(valor)))));
+                        valor -> Arrays.stream(TipoUsuario.values()).anyMatch(tipo -> tipo.name().equals(valor))),
+                jwt -> validarConta(jwt, usuarioRepository)));
         return decoder;
+    }
+
+    private OAuth2TokenValidatorResult validarConta(Jwt jwt, UsuarioRepository usuarioRepository) {
+        if (jwt.getClaims().get(JwtClaimNames.SUB) instanceof String email
+                && jwt.getClaims().get(CLAIM_USUARIO_ID) instanceof String id
+                && usuarioRepository.findByEmailIgnoreCase(email)
+                        .filter(usuario -> usuario.getId().toString().equals(id) && usuario.isEnabled()
+                                && usuario.getTipo().name().equals(jwt.getClaims().get(CLAIM_PERFIL)))
+                        .isPresent()) {
+            return OAuth2TokenValidatorResult.success();
+        }
+        return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
     }
 }

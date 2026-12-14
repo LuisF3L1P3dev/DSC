@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import br.edu.ifrn.api_chamados_ifrn.dto.RegistroRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.UsuarioRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.UsuarioResponse;
 import br.edu.ifrn.api_chamados_ifrn.exception.RecursoNaoEncontradoException;
@@ -25,6 +26,7 @@ import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
 class UsuarioServiceTest {
@@ -35,20 +37,23 @@ class UsuarioServiceTest {
     @Mock
     private SetorService setorService;
 
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
     private UsuarioService usuarioService;
 
     @BeforeEach
     void configurarServico() {
-        usuarioService = new UsuarioService(usuarioRepository, setorService, new UsuarioMapperImpl());
+        usuarioService = new UsuarioService(usuarioRepository, setorService, new UsuarioMapperImpl(), passwordEncoder);
     }
 
     @Test
     void cadastraSolicitanteSemSetor() {
-        UsuarioRequest request = solicitante("ana@ifrn.edu.br");
+        RegistroRequest request = new RegistroRequest("Ana Silva", "ana@ifrn.edu.br", "2026001", "senha");
         when(usuarioRepository.existsByEmailIgnoreCase(request.email())).thenReturn(false);
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(this::salvarComId);
 
-        UsuarioResponse response = usuarioService.cadastrar(request);
+        UsuarioResponse response = usuarioService.registrarSolicitante(request, "hash");
 
         assertThat(response.id()).isEqualTo(20L);
         assertThat(response.nome()).isEqualTo("Ana Silva");
@@ -61,10 +66,11 @@ class UsuarioServiceTest {
     @Test
     void cadastraTecnicoVinculadoAoSetorInformado() {
         UsuarioRequest request = new UsuarioRequest(
-                "Carlos Lima", "carlos@ifrn.edu.br", "2026002", TipoUsuario.TECNICO, 1L);
+                "Carlos Lima", "carlos@ifrn.edu.br", "2026002", 1L, "senha");
         Setor setor = new Setor();
         setor.setId(1L);
         when(setorService.obter(1L)).thenReturn(setor);
+        when(passwordEncoder.encode("senha")).thenReturn("hash");
         when(usuarioRepository.existsByEmailIgnoreCase(request.email())).thenReturn(false);
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(this::salvarComId);
 
@@ -75,19 +81,16 @@ class UsuarioServiceTest {
     }
 
     @Test
-    void rejeitaTecnicoSemSetorComErroDeDadosInvalidos() {
-        UsuarioRequest request = new UsuarioRequest(
-                "Carlos Lima", "carlos@ifrn.edu.br", "2026002", TipoUsuario.TECNICO, null);
-
-        assertThatThrownBy(() -> usuarioService.cadastrar(request))
+    void rejeitaCadastroDeTecnicoSemSenha() {
+        assertThatThrownBy(() -> usuarioService.cadastrar(tecnico("carlos@ifrn.edu.br")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Técnicos devem estar vinculados a um setor.");
+                .hasMessage("Informe uma senha para o técnico.");
         verify(usuarioRepository, never()).save(any());
     }
 
     @Test
     void rejeitaEmailJaCadastrado() {
-        UsuarioRequest request = solicitante("ana@example.com");
+        UsuarioRequest request = tecnico("ana@example.com");
         when(usuarioRepository.existsByEmailIgnoreCase(request.email())).thenReturn(true);
 
         assertThatThrownBy(() -> usuarioService.cadastrar(request))
@@ -103,12 +106,13 @@ class UsuarioServiceTest {
         usuario.setNome("Ana Silva");
         usuario.setEmail("ana@ifrn.edu.br");
         usuario.setMatricula("2026001");
-        usuario.setTipo(TipoUsuario.SOLICITANTE);
-        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
+        usuario.setTipo(TipoUsuario.TECNICO);
+        when(setorService.obter(1L)).thenReturn(new Setor());
+        when(usuarioRepository.buscarParaAtualizacao(7L)).thenReturn(Optional.of(usuario));
         when(usuarioRepository.existsByEmailIgnoreCaseAndIdNot("ana@ifrn.edu.br", 7L)).thenReturn(false);
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        UsuarioResponse response = usuarioService.atualizar(7L, solicitante("ana@ifrn.edu.br"));
+        UsuarioResponse response = usuarioService.atualizar(7L, tecnico("ana@ifrn.edu.br"));
 
         assertThat(response.id()).isEqualTo(7L);
         assertThat(response.email()).isEqualTo("ana@ifrn.edu.br");
@@ -118,11 +122,13 @@ class UsuarioServiceTest {
     void rejeitaEmailDeOutroUsuarioAoAtualizar() {
         Usuario usuario = new Usuario();
         usuario.setId(7L);
-        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
+        usuario.setTipo(TipoUsuario.TECNICO);
+        when(usuarioRepository.buscarParaAtualizacao(7L)).thenReturn(Optional.of(usuario));
         when(usuarioRepository.existsByEmailIgnoreCaseAndIdNot("bruno@example.com", 7L)).thenReturn(true);
 
-        assertThatThrownBy(() -> usuarioService.atualizar(7L, solicitante("bruno@example.com")))
-                .isInstanceOf(RegraNegocioException.class);
+        assertThatThrownBy(() -> usuarioService.atualizar(7L, tecnico("bruno@example.com")))
+                .isInstanceOf(RegraNegocioException.class)
+                .hasMessage("Já existe um usuário cadastrado com este e-mail.");
         verify(usuarioRepository, never()).save(any());
     }
 
@@ -157,8 +163,8 @@ class UsuarioServiceTest {
                 .hasMessage("Usuário não encontrado: 999");
     }
 
-    private UsuarioRequest solicitante(String email) {
-        return new UsuarioRequest("Ana Silva", email, "2026001", TipoUsuario.SOLICITANTE, null);
+    private UsuarioRequest tecnico(String email) {
+        return new UsuarioRequest("Ana Silva", email, "2026001", 1L, null);
     }
 
     private Usuario salvarComId(InvocationOnMock invocation) {

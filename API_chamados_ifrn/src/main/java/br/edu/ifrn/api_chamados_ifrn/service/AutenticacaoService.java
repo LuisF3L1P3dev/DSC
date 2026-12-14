@@ -1,6 +1,7 @@
 package br.edu.ifrn.api_chamados_ifrn.service;
 
 import static br.edu.ifrn.api_chamados_ifrn.config.AutenticacaoConfig.CLAIM_PERFIL;
+import static br.edu.ifrn.api_chamados_ifrn.config.AutenticacaoConfig.CLAIM_USUARIO_ID;
 import static br.edu.ifrn.api_chamados_ifrn.config.AutenticacaoConfig.EMISSOR_JWT;
 
 import br.edu.ifrn.api_chamados_ifrn.dto.LoginRequest;
@@ -62,6 +63,7 @@ public class AutenticacaoService {
                 .issuedAt(agora)
                 .expiresAt(expiraEm)
                 .claim(CLAIM_PERFIL, usuario.getTipo().name())
+                .claim(CLAIM_USUARIO_ID, usuario.getId().toString())
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         String token = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

@@ -16,6 +16,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -28,6 +29,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods = false)
+@EnableMethodSecurity
 public class SegurancaConfig {
 
     @Bean
@@ -45,6 +47,8 @@ public class SegurancaConfig {
         conversorJwt.setJwtGrantedAuthoritiesConverter(autoridades);
         String[] cadastros = {"/setores/**", "/categorias/**"};
         String admin = TipoUsuario.ADMIN.name();
+        String solicitante = TipoUsuario.SOLICITANTE.name();
+        String tecnico = TipoUsuario.TECNICO.name();
 
         return http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -57,6 +61,13 @@ public class SegurancaConfig {
                         .requestMatchers(HttpMethod.POST, cadastros).hasRole(admin)
                         .requestMatchers(HttpMethod.PUT, cadastros).hasRole(admin)
                         .requestMatchers(HttpMethod.DELETE, cadastros).hasRole(admin)
+                        .requestMatchers("/usuarios/**").hasRole(admin)
+                        .requestMatchers(HttpMethod.GET, "/chamados/**").hasRole(admin)
+                        .requestMatchers(HttpMethod.HEAD, "/chamados/**").hasRole(admin)
+                        .requestMatchers(HttpMethod.POST, "/chamados").hasRole(solicitante)
+                        .requestMatchers(HttpMethod.PATCH, "/chamados/*/assumir", "/chamados/*/resolver").hasRole(tecnico)
+                        .requestMatchers(HttpMethod.PATCH, "/chamados/*/cancelar").hasRole(solicitante)
+                        .requestMatchers(HttpMethod.POST, "/chamados/*/interacoes").hasAnyRole(solicitante, tecnico)
                         .anyRequest().authenticated())
                 .exceptionHandling(erros -> erros
                         .authenticationEntryPoint(entrada)
