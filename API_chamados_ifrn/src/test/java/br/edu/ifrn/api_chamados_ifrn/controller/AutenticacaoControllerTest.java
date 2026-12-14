@@ -1,6 +1,8 @@
 package br.edu.ifrn.api_chamados_ifrn.controller;
 
+import static br.edu.ifrn.api_chamados_ifrn.config.AutenticacaoConfig.EMISSOR_JWT;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -10,14 +12,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.edu.ifrn.api_chamados_ifrn.repository.UsuarioRepository;
 import com.jayway.jsonpath.JsonPath;
 import java.time.Duration;
+import java.time.Instant;
 import javax.crypto.SecretKey;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +46,9 @@ class AutenticacaoControllerTest {
 
     @Autowired
     private SecretKey jwtSigningKey;
+
+    @Autowired
+    private JwtEncoder jwtEncoder;
 
     @Test
     void registraSolicitanteEEmiteTokenAssinadoComPerfilEExpiracao() throws Exception {
@@ -75,7 +86,18 @@ class AutenticacaoControllerTest {
         assertThat(jwt.getClaimAsString("perfil")).isEqualTo("SOLICITANTE");
         assertThat(Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt())).isEqualTo(Duration.ofMinutes(5));
 
+        String bearer = "Bearer " + token;
+        var consulta = mvc.perform(get("/setores").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+                .andReturn();
+        assertThat(consulta.getRequest().getSession(false)).isNull();
+        assertThat(resposta.getRequest().getSession(false)).isNull();
+        mvc.perform(get("/setores").param("access_token", token))
+                .andExpect(status().isUnauthorized());
+
         mvc.perform(put("/usuarios/{id}", usuario.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.AUTHORIZATION, bearer)
                         .content("""
                                 {"nome":"Marina","email":"outro@example.com","matricula":"2026999",
                                  "tipo":"TECNICO","setorId":1}
@@ -83,6 +105,47 @@ class AutenticacaoControllerTest {
                 .andExpect(status().isConflict());
         mvc.perform(post("/auth/registrar").contentType(MediaType.APPLICATION_JSON).content(registro))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void bloqueiaRotaProtegidaSemTokenOuComTokenMalformado() throws Exception {
+        mvc.perform(get("/chamados"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.caminho").value("/chamados"));
+        mvc.perform(get("/chamados").header(HttpHeaders.AUTHORIZATION, "Bearer invalido"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+        mvc.perform(get("/auth/login"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/logout"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void rejeitaTokenExpiradoSemExpiracaoComEmissorDiferenteOuAssinaturaAdulterada() throws Exception {
+        Instant agora = Instant.now();
+        var base = JwtClaimsSet.builder().issuer(EMISSOR_JWT)
+                .subject("ana@example.com").claim("perfil", "SOLICITANTE");
+        var cabecalho = JwsHeader.with(MacAlgorithm.HS256).build();
+        String semExpiracao = jwtEncoder.encode(JwtEncoderParameters.from(cabecalho, base.build())).getTokenValue();
+        String expirado = jwtEncoder.encode(JwtEncoderParameters.from(
+                cabecalho, base.expiresAt(agora.minusSeconds(5)).build())).getTokenValue();
+        String outroEmissor = jwtEncoder.encode(JwtEncoderParameters.from(
+                cabecalho, base.issuer("outro-emissor").expiresAt(agora.plusSeconds(60)).build())).getTokenValue();
+        String valido = jwtEncoder.encode(JwtEncoderParameters.from(
+                cabecalho, base.issuer(EMISSOR_JWT).build())).getTokenValue();
+        int inicioAssinatura = valido.lastIndexOf('.') + 1;
+        String adulterado = valido.substring(0, inicioAssinatura)
+                + (valido.charAt(inicioAssinatura) == 'A' ? 'B' : 'A')
+                + valido.substring(inicioAssinatura + 1);
+
+        for (String token : new String[]{expirado, semExpiracao, outroEmissor, adulterado}) {
+            mvc.perform(get("/chamados").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.mensagem").value("Token Bearer ausente ou inválido."));
+        }
     }
 
     @Test

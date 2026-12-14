@@ -1,5 +1,8 @@
 package br.edu.ifrn.api_chamados_ifrn.service;
 
+import static br.edu.ifrn.api_chamados_ifrn.config.AutenticacaoConfig.CLAIM_PERFIL;
+import static br.edu.ifrn.api_chamados_ifrn.config.AutenticacaoConfig.EMISSOR_JWT;
+
 import br.edu.ifrn.api_chamados_ifrn.dto.LoginRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.RegistroRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.TokenResponse;
@@ -54,11 +57,11 @@ public class AutenticacaoService {
         Instant agora = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         Instant expiraEm = agora.plusSeconds(expiracaoSegundos);
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer("api-chamados-ifrn")
+                .issuer(EMISSOR_JWT)
                 .subject(usuario.getEmail())
                 .issuedAt(agora)
                 .expiresAt(expiraEm)
-                .claim("perfil", usuario.getTipo().name())
+                .claim(CLAIM_PERFIL, usuario.getTipo().name())
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         String token = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

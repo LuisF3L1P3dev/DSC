@@ -1,6 +1,9 @@
 package br.edu.ifrn.api_chamados_ifrn.config;
 
+import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.Base64;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -13,12 +16,23 @@ import org.springframework.security.authentication.dao.DaoAuthenticationProvider
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.util.StringUtils;
 
 @Configuration(proxyBeanMethods = false)
 public class AutenticacaoConfig {
+
+    public static final String EMISSOR_JWT = "api-chamados-ifrn";
+    public static final String CLAIM_PERFIL = "perfil";
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -51,5 +65,20 @@ public class AutenticacaoConfig {
     @Bean
     public JwtEncoder jwtEncoder(SecretKey jwtSigningKey) {
         return NimbusJwtEncoder.withSecretKey(jwtSigningKey).algorithm(MacAlgorithm.HS256).build();
+    }
+
+    @Bean
+    public JwtDecoder jwtDecoder(SecretKey jwtSigningKey) {
+        var decoder = NimbusJwtDecoder.withSecretKey(jwtSigningKey).macAlgorithm(MacAlgorithm.HS256).build();
+        var validade = new JwtTimestampValidator(Duration.ZERO);
+        validade.setAllowEmptyExpiryClaim(false);
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                validade,
+                new JwtIssuerValidator(EMISSOR_JWT),
+                new JwtClaimValidator<>(JwtClaimNames.SUB,
+                        valor -> valor instanceof String email && StringUtils.hasText(email)),
+                new JwtClaimValidator<>(CLAIM_PERFIL,
+                        valor -> Arrays.stream(TipoUsuario.values()).anyMatch(tipo -> tipo.name().equals(valor)))));
+        return decoder;
     }
 }

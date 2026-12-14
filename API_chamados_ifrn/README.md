@@ -23,24 +23,16 @@ docker compose ps
 docker compose logs -f api
 ```
 
-Quando aparecer a mensagem de aplicação iniciada (`Started ApiChamadosIfrnApplication`), acesse:
-
-- API: `http://localhost:8080` como URL base; por exemplo, [GET /setores](http://localhost:8080/setores).
-- Swagger UI: [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html).
-- OpenAPI em JSON: [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs).
+Quando aparecer a mensagem de aplicação iniciada (`Started ApiChamadosIfrnApplication`), use `http://localhost:8080` como URL base. Somente os dois endpoints de autenticação aceitam chamadas sem credencial. As demais rotas, incluindo a documentação em `/v3/api-docs` e `/swagger-ui.html`, exigem `Authorization: Bearer <token>`.
 
 ### Exemplos de consulta no PowerShell
 
-Listar setores:
+Depois do cadastro e login abaixo, use o token para listar setores e chamados:
 
 ```powershell
-Invoke-RestMethod -Uri "http://localhost:8080/setores?page=0&size=10"
-```
-
-Listar chamados abertos:
-
-```powershell
-Invoke-RestMethod -Uri "http://localhost:8080/chamados?status=ABERTO&page=0&size=10"
+$cabecalho = @{ Authorization = "Bearer $($resposta.token)" }
+Invoke-RestMethod -Uri "$baseUrl/setores?page=0&size=10" -Headers $cabecalho
+Invoke-RestMethod -Uri "$baseUrl/chamados?status=ABERTO&page=0&size=10" -Headers $cabecalho
 ```
 
 As páginas começam em `0`. O tamanho padrão é de 10 itens e o limite é de 50. Em um banco novo, a listagem de chamados estará vazia até que um chamado seja aberto.
@@ -59,9 +51,11 @@ $resposta = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/login" -ContentTy
 
 O Compose aceita `JWT_EXPIRATION_SECONDS`, com padrão de 3600 segundos, e `JWT_SECRET`, uma chave de pelo menos 32 bytes codificada em Base64. Sem uma chave configurada, a aplicação gera uma nova a cada inicialização, e tokens anteriores perdem a validade após reiniciar.
 
+A API valida a assinatura, o emissor, a expiração e os dados de identidade do JWT a cada requisição autenticada. Token ausente ou inválido devolve `401` em JSON. O login e as requisições autenticadas funcionam sem sessão HTTP.
+
 ### Coleção de requisições `.http`
 
-Abra [requisicoes.http](requisicoes.http) no HTTP Client do IntelliJ IDEA. Com a API iniciada, execute os blocos de cima para baixo, um por vez, usando o botão de execução ao lado de cada requisição. Confira o código HTTP indicado no título antes de seguir; os blocos marcados como erro esperado demonstram os retornos 400, 404 e 409.
+Abra [requisicoes.http](requisicoes.http) no HTTP Client do IntelliJ IDEA. Com a API iniciada, execute os blocos de cima para baixo, um por vez, e confira o código HTTP indicado em cada título. O início da coleção demonstra o `401` e obtém o token usado nos blocos seguintes. Os outros exemplos de erro cobrem `400`, `404` e `409`.
 
 O arquivo cobre todos os endpoints exigidos e seus filtros. Ele cria os próprios dados de exemplo e usa scripts de resposta para capturar IDs e e-mail, reutilizados nos blocos seguintes por variáveis como `{{exemploChamadoId}}`. A sintaxe segue a [documentação do HTTP Client](https://www.jetbrains.com/help/idea/http-client-reference.html); as variáveis dinâmicas geram siglas e e-mails novos em cada execução, conforme a [referência de variáveis](https://www.jetbrains.com/help/idea/http-client-variables.html).
 
