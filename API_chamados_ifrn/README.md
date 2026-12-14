@@ -25,93 +25,91 @@ docker compose logs -f api
 
 Quando aparecer a mensagem de aplicação iniciada (`Started ApiChamadosIfrnApplication`), use `http://localhost:8080` como URL base. Somente os dois endpoints de autenticação aceitam chamadas sem credencial. As demais rotas, incluindo a documentação em `/v3/api-docs` e `/swagger-ui.html`, exigem `Authorization: Bearer <token>`.
 
-### Exemplos de consulta no PowerShell
+## Fluxo de login no PowerShell
 
-Depois do cadastro e login abaixo, o solicitante pode listar setores e consultar os próprios chamados. O administrador usa a mesma rota de chamados para consultar todos.
+O Compose aplica as migrations e cria o administrador inicial. As credenciais padrão de demonstração são `admin@example.com` e `ifrn-admin-local`. Para definir outras credenciais, configure `ADMIN_EMAIL` e `ADMIN_PASSWORD` antes de subir o Compose pela primeira vez. A senha é armazenada com BCrypt. Alterar `ADMIN_PASSWORD` depois da criação da conta preserva a senha já cadastrada.
 
-```powershell
-$cabecalho = @{ Authorization = "Bearer $($resposta.token)" }
-$cabecalhoAdmin = @{ Authorization = "Bearer $($respostaAdmin.token)" }
-Invoke-RestMethod -Uri "$baseUrl/setores?page=0&size=10" -Headers $cabecalho
-Invoke-RestMethod -Uri "$baseUrl/chamados?status=ABERTO&page=0&size=10" -Headers $cabecalho
-Invoke-RestMethod -Uri "$baseUrl/chamados?status=ABERTO&page=0&size=10" -Headers $cabecalhoAdmin
-```
-
-As páginas começam em `0`. O tamanho padrão é de 10 itens e o limite é de 50. Em um banco novo, a listagem de chamados estará vazia até que um chamado seja aberto.
-
-### Cadastro e login
-
-`POST /auth/registrar` recebe `nome`, `email`, `matricula` e `senha`, e cria um `SOLICITANTE`. `POST /auth/login` recebe `email` e `senha`, e devolve `token`, `tipo` e `expiraEm`.
+Execute os blocos abaixo na mesma sessão do PowerShell. O exemplo cria um solicitante e um técnico com e-mails únicos para poder ser repetido. Se você alterou as credenciais iniciais, use os seus valores na primeira chamada a `Obter-CabecalhoBearer`.
 
 ```powershell
 $baseUrl = "http://localhost:8080"
-$conta = @{ nome = "Marina"; email = "marina@example.com"; matricula = "2026999"; senha = "senha-local-de-exemplo" }
-Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/registrar" -ContentType "application/json" -Body ($conta | ConvertTo-Json)
-$login = @{ email = $conta.email; senha = $conta.senha }
-$resposta = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/login" -ContentType "application/json" -Body ($login | ConvertTo-Json)
+$sufixo = [Guid]::NewGuid().ToString("N")
+$senhaExemplo = "senha-local-de-exemplo"
+
+function Obter-CabecalhoBearer {
+    param([string]$Email, [string]$Senha)
+
+    $credenciais = @{ email = $Email; senha = $Senha } | ConvertTo-Json
+    $login = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/login" `
+        -ContentType "application/json" -Body $credenciais
+    @{ Authorization = "Bearer $($login.token)" }
+}
+
+$admin = Obter-CabecalhoBearer -Email "admin@example.com" -Senha "ifrn-admin-local"
+$setores = Invoke-RestMethod -Uri "$baseUrl/setores?size=1&sort=id" -Headers $admin
+$setor = $setores.itens | Select-Object -First 1
+
+$dadosTecnico = @{
+    nome = "Técnico da demonstração"
+    email = "tecnico+$sufixo@example.com"
+    matricula = "TEC-$sufixo"
+    setorId = $setor.id
+    senha = $senhaExemplo
+}
+$tecnicoCriado = Invoke-RestMethod -Method Post -Uri "$baseUrl/usuarios" `
+    -Headers $admin -ContentType "application/json" -Body ($dadosTecnico | ConvertTo-Json)
+$tecnico = Obter-CabecalhoBearer -Email $tecnicoCriado.email -Senha $senhaExemplo
+
+$dadosSolicitante = @{
+    nome = "Solicitante da demonstração"
+    email = "solicitante+$sufixo@example.com"
+    matricula = "SOL-$sufixo"
+    senha = $senhaExemplo
+}
+$solicitanteCriado = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/registrar" `
+    -ContentType "application/json" -Body ($dadosSolicitante | ConvertTo-Json)
+$solicitante = Obter-CabecalhoBearer -Email $solicitanteCriado.email -Senha $senhaExemplo
 ```
 
-O Compose aceita `JWT_EXPIRATION_SECONDS`, com padrão de 3600 segundos, e `JWT_SECRET`, uma chave de pelo menos 32 bytes codificada em Base64. Sem uma chave configurada, a aplicação gera uma nova a cada inicialização, e tokens anteriores perdem a validade após reiniciar.
-
-A API valida a assinatura, o emissor, a expiração e os dados de identidade do JWT a cada requisição autenticada. Token ausente ou inválido devolve `401` em JSON. O login e as requisições autenticadas funcionam sem sessão HTTP.
-
-Cadastrar, atualizar ou excluir setores e categorias exige o perfil `ADMIN`. Um usuário autenticado sem esse perfil recebe `403`. Tanto o `401` como o `403` retornam os campos `timestamp`, `status`, `mensagem` e `caminho`.
-
-### Administrador inicial
-
-Ao subir o Compose, a aplicação executa as migrations e cria o administrador inicial se a conta ainda não existir. Para a demonstração local, use o e-mail `admin@example.com` e a senha `ifrn-admin-local` em `POST /auth/login`.
+O login recebe `email` e `senha`. A resposta devolve `token`, `tipo` com o valor `Bearer` e `expiraEm` com a data e hora de expiração. O exemplo usa o token no cabeçalho `Authorization: Bearer <token>`. A mesma rota de consulta limita os resultados de acordo com o perfil.
 
 ```powershell
-$baseUrl = "http://localhost:8080"
-$loginAdmin = @{ email = "admin@example.com"; senha = "ifrn-admin-local" }
-$respostaAdmin = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/login" -ContentType "application/json" -Body ($loginAdmin | ConvertTo-Json)
+Invoke-RestMethod -Uri "$baseUrl/chamados?page=0&size=10" -Headers $admin
+Invoke-RestMethod -Uri "$baseUrl/chamados?page=0&size=10" -Headers $solicitante
+Invoke-RestMethod -Uri "$baseUrl/chamados?page=0&size=10" -Headers $tecnico
 ```
 
-Para usar credenciais próprias, configure `ADMIN_EMAIL` e `ADMIN_PASSWORD` no ambiente antes de subir o Compose pela primeira vez. A senha é gravada com BCrypt. Reiniciar o serviço ou alterar `ADMIN_PASSWORD` no ambiente preserva o hash da conta já criada. Se o e-mail estiver em uso por um solicitante ou técnico, a inicialização falha e o perfil da conta é preservado. Fora do Compose, informe as duas variáveis para ativar o cadastro inicial.
+No Compose, `JWT_EXPIRATION_SECONDS` tem padrão de 3600 segundos. `JWT_SECRET` aceita uma chave de pelo menos 32 bytes codificada em Base64. Quando a chave é omitida, a aplicação gera uma nova a cada inicialização e os tokens anteriores deixam de valer.
 
-### Permissões do administrador
+## Endpoints por perfil
 
-| Operação | Endpoint |
+| Método e rota | Perfil e acesso |
 | --- | --- |
-| Cadastrar, editar e excluir setores e categorias | `POST`, `PUT` e `DELETE` em `/setores` e `/categorias` |
-| Cadastrar um técnico com setor e senha inicial | `POST /usuarios` |
-| Editar um técnico, incluindo o setor e, opcionalmente, a senha | `PUT /usuarios/{id}` |
-| Desativar um técnico preservando o histórico | `PATCH /usuarios/{id}/desativar` |
-| Consultar usuários e seus chamados | `GET /usuarios`, `GET /usuarios/{id}` e `GET /usuarios/{id}/chamados` |
-| Listar todos os chamados e consultar detalhes | `GET /chamados` e `GET /chamados/{id}` |
+| `POST /auth/registrar` | Público. Cria um `SOLICITANTE` com `nome`, `email`, `matricula` e `senha`. |
+| `POST /auth/login` | Público. Valida as credenciais e devolve o JWT. |
+| `GET /setores`, `GET /setores/{id}`, `GET /setores/{setorId}/categorias` | Qualquer perfil autenticado. Consulta setores e as categorias de um setor. |
+| `GET /categorias`, `GET /categorias/{id}` | Qualquer perfil autenticado. Consulta categorias. |
+| `POST /setores`, `PUT /setores/{id}`, `DELETE /setores/{id}` | `ADMIN`. Gerencia setores. |
+| `POST /categorias`, `PUT /categorias/{id}`, `DELETE /categorias/{id}` | `ADMIN`. Gerencia categorias. |
+| `GET /usuarios`, `GET /usuarios/{id}` | `ADMIN`. Consulta usuários. |
+| `POST /usuarios`, `PUT /usuarios/{id}`, `PATCH /usuarios/{id}/desativar` | `ADMIN`. Cadastra, edita e desativa técnicos. |
+| `GET /chamados`, `GET /chamados/{id}` | `ADMIN` consulta todos. `SOLICITANTE` consulta os próprios. `TECNICO` consulta os do seu setor. |
+| `GET /usuarios/{id}/chamados` | `ADMIN` consulta por usuário. `SOLICITANTE` usa o próprio ID. `TECNICO` usa o próprio ID e vê os chamados atribuídos a ele no setor atual. |
+| `POST /chamados` | `SOLICITANTE`. Abre um chamado próprio. |
+| `PATCH /chamados/{id}/cancelar` | `SOLICITANTE`. Cancela um chamado próprio enquanto está aberto. |
+| `PATCH /chamados/{id}/assumir` | `TECNICO`. Assume um chamado aberto do seu setor e muda o status para `EM_ATENDIMENTO`. |
+| `POST /chamados/{id}/interacoes` | `SOLICITANTE` do chamado ou `TECNICO` atribuído do setor responsável. Aceita interações em chamados abertos ou em atendimento. |
+| `PATCH /chamados/{id}/resolver` | `TECNICO` atribuído do setor responsável. Resolve o chamado em atendimento e grava a data de fechamento. |
 
-O cadastro de técnico recebe `nome`, `email`, `matricula`, `setorId` e `senha`. Na edição, omitir a senha preserva a credencial atual. Uma conta desativada perde acesso mesmo com um token emitido antes da desativação. Tokens emitidos antes desta versão precisam ser renovados pelo login.
+A abertura recebe `titulo`, `descricao`, `local`, `categoriaId` e, opcionalmente, `prioridade`. A interação recebe `texto`, e a resolução recebe `solucao`. Assumir e cancelar dispensam corpo. A API identifica o autor da operação pelo JWT.
 
-### Permissões do solicitante
+O cadastro de técnico recebe `nome`, `email`, `matricula`, `setorId` e `senha`. Na edição, omita `senha` para preservar a credencial. A desativação bloqueia o login e invalida os tokens da conta.
 
-| Operação | Endpoint |
-| --- | --- |
-| Abrir chamado | `POST /chamados` |
-| Listar próprios chamados com filtros e paginação | `GET /chamados` ou `GET /usuarios/{id}/chamados` com o próprio ID |
-| Consultar o histórico de um chamado próprio | `GET /chamados/{id}` |
-| Registrar interação em chamado próprio aberto ou em atendimento | `POST /chamados/{id}/interacoes` |
-| Cancelar chamado próprio ainda aberto | `PATCH /chamados/{id}/cancelar` |
+Em `GET /chamados`, use `status`, `prioridade`, `setorId`, `categoriaId`, `solicitanteId`, `tecnicoId`, `dataInicio` e `dataFim` para filtrar. Os filtros respeitam o acesso do perfil. As páginas começam em `0`, têm 10 itens por padrão e aceitam até 50 itens.
 
-O JWT identifica quem abre o chamado, registra a interação ou cancela. A abertura recebe `titulo`, `descricao`, `local`, `categoriaId` e, opcionalmente, `prioridade`. A interação recebe `texto`. O cancelamento é enviado sem corpo.
+A API retorna `401` em caso de credenciais inválidas no login ou de token ausente ou inválido em rotas protegidas. Um usuário autenticado sem acesso à operação recebe `403`. Os dois retornos trazem `timestamp`, `status`, `mensagem` e `caminho`.
 
-O solicitante recebe `403` ao tentar acessar diretamente um chamado de outra pessoa ou indicar outro solicitante nos filtros. Usuários autenticados podem consultar setores e categorias para usar os cadastros nos chamados.
-
-### Permissões do técnico
-
-| Operação | Endpoint |
-| --- | --- |
-| Listar os chamados do setor atual com filtros e paginação | `GET /chamados` |
-| Consultar o histórico de um chamado do setor | `GET /chamados/{id}` |
-| Listar chamados atribuídos ao próprio técnico no setor atual | `GET /usuarios/{id}/chamados` com o próprio ID |
-| Assumir chamado aberto do setor | `PATCH /chamados/{id}/assumir` |
-| Registrar interação em chamado atribuído | `POST /chamados/{id}/interacoes` |
-| Resolver chamado atribuído em atendimento | `PATCH /chamados/{id}/resolver` |
-
-O JWT identifica o técnico, e a API consulta o setor atual da conta. Assumir um chamado dispensa corpo e muda o status para `EM_ATENDIMENTO`. A interação recebe `texto`. Para resolver, envie apenas `solucao`. A API muda o status para `RESOLVIDO` e grava a data de fechamento.
-
-Acesso a outro setor retorna `403`. Também retorna `403` quando um técnico tenta interagir ou resolver um chamado atribuído a um colega, mesmo que ambos pertençam ao mesmo setor.
-
-### Coleção de requisições `.http`
+## Coleção de requisições `.http`
 
 Abra [requisicoes.http](requisicoes.http) no HTTP Client do IntelliJ IDEA. Com a API iniciada, execute os blocos de cima para baixo, um por vez, e confira o código HTTP indicado em cada título. O início da coleção demonstra `401` sem token e `403` com um solicitante tentando cadastrar um setor. Em seguida, usa o login do administrador para as alterações de setores e categorias. Se você configurou credenciais próprias, ajuste `emailAdmin` e `senhaAdmin` na coleção.
 
@@ -119,7 +117,7 @@ O arquivo cobre todos os endpoints exigidos e seus filtros. Ele cria os próprio
 
 A sequência inclui cadastro e atualização, abertura de chamado, interações, atendimento, resolução e um segundo chamado para cancelamento. As exclusões com sucesso usam uma categoria e um setor descartáveis, criados no fim da coleção. Os usuários e os chamados de demonstração permanecem no banco após a execução.
 
-### Parar os serviços
+## Parar os serviços
 
 ```powershell
 docker compose down
