@@ -65,6 +65,45 @@ class AutenticacaoControllerTest {
     private Validator validator;
 
     @Test
+    void outroTecnicoDoMesmoSetorNaoPodeInteragirOuResolverChamadoAtribuido() throws Exception {
+        SolicitanteLogado solicitante = registrarEEntrar("dono.mesmo.setor@example.com");
+        String carlos = entrarComoTecnico(3L);
+        var colega = usuarioRepository.findById(4L).orElseThrow();
+        colega.setSetor(usuarioRepository.findById(3L).orElseThrow().getSetor());
+        usuarioRepository.flush();
+        String daniela = entrarComoTecnico(4L);
+        String chamado = abrirComo(solicitante, solicitante.id());
+
+        mvc.perform(patch(chamado + "/assumir").header(HttpHeaders.AUTHORIZATION, carlos))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tecnicoId").value(3));
+        mvc.perform(get(chamado).header(HttpHeaders.AUTHORIZATION, daniela))
+                .andExpect(status().isOk());
+        mvc.perform(post(chamado + "/interacoes").header(HttpHeaders.AUTHORIZATION, daniela)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"texto":"Tentativa de interação"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+        mvc.perform(patch(chamado + "/resolver").header(HttpHeaders.AUTHORIZATION, daniela)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"solucao":"Tentativa de resolução"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+        mvc.perform(get(chamado).header(HttpHeaders.AUTHORIZATION, solicitante.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.chamado.status").value("EM_ATENDIMENTO"))
+                .andExpect(jsonPath("$.interacoes.length()").value(0));
+        mvc.perform(patch(chamado + "/resolver").header(HttpHeaders.AUTHORIZATION, carlos)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"solucao":"Problema resolvido pelo técnico atribuído"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESOLVIDO"));
+    }
+
+    @Test
     void tecnicoAtendeSomenteNoProprioSetorComIdentidadeDoJwt() throws Exception {
         SolicitanteLogado solicitante = registrarEEntrar("solicitante.setor@example.com");
         String carlos = entrarComoTecnico(3L);
