@@ -45,6 +45,20 @@ Invoke-RestMethod -Uri "http://localhost:8080/chamados?status=ABERTO&page=0&size
 
 As páginas começam em `0`. O tamanho padrão é de 10 itens e o limite é de 50. Em um banco novo, a listagem de chamados estará vazia até que um chamado seja aberto.
 
+### Cadastro e login
+
+`POST /auth/registrar` recebe `nome`, `email`, `matricula` e `senha`, e cria um `SOLICITANTE`. `POST /auth/login` recebe `email` e `senha`, e devolve `token`, `tipo` e `expiraEm`.
+
+```powershell
+$baseUrl = "http://localhost:8080"
+$conta = @{ nome = "Marina"; email = "marina@example.com"; matricula = "2026999"; senha = "senha-local-de-exemplo" }
+Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/registrar" -ContentType "application/json" -Body ($conta | ConvertTo-Json)
+$login = @{ email = $conta.email; senha = $conta.senha }
+$resposta = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/login" -ContentType "application/json" -Body ($login | ConvertTo-Json)
+```
+
+O Compose aceita `JWT_EXPIRATION_SECONDS`, com padrão de 3600 segundos, e `JWT_SECRET`, uma chave de pelo menos 32 bytes codificada em Base64. Sem uma chave configurada, a aplicação gera uma nova a cada inicialização, e tokens anteriores perdem a validade após reiniciar.
+
 ### Coleção de requisições `.http`
 
 Abra [requisicoes.http](requisicoes.http) no HTTP Client do IntelliJ IDEA. Com a API iniciada, execute os blocos de cima para baixo, um por vez, usando o botão de execução ao lado de cada requisição. Confira o código HTTP indicado no título antes de seguir; os blocos marcados como erro esperado demonstram os retornos 400, 404 e 409.

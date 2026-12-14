@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.hamcrest.Matchers.nullValue;
 
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -59,15 +60,17 @@ class UsuarioControllerTest {
                                  "matricula":"2026100","tipo":"SOLICITANTE"}
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(header().string("Location", "/usuarios/5"))
-                .andExpect(jsonPath("$.id").value(5))
+                .andExpect(header().exists("Location"))
+                .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.nome").value("Joao Silva"))
                 .andExpect(jsonPath("$.setorId").value(nullValue()))
                 .andReturn();
 
         String caminho = criada.getResponse().getHeader("Location");
+        int id = JsonPath.read(criada.getResponse().getContentAsString(), "$.id");
         mvc.perform(get(caminho))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
                 .andExpect(jsonPath("$.email").value("joao@example.com"));
         mvc.perform(put(caminho).contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -76,7 +79,7 @@ class UsuarioControllerTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nome").value("Joao Atualizado"))
-                .andExpect(jsonPath("$.id").value(5));
+                .andExpect(jsonPath("$.id").value(id));
     }
 
     @Test

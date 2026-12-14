@@ -1,5 +1,6 @@
 package br.edu.ifrn.api_chamados_ifrn.service;
 
+import br.edu.ifrn.api_chamados_ifrn.dto.RegistroRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.UsuarioRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.UsuarioResponse;
 import br.edu.ifrn.api_chamados_ifrn.exception.RecursoNaoEncontradoException;
@@ -9,6 +10,7 @@ import br.edu.ifrn.api_chamados_ifrn.model.Setor;
 import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import br.edu.ifrn.api_chamados_ifrn.model.Usuario;
 import br.edu.ifrn.api_chamados_ifrn.repository.UsuarioRepository;
+import java.util.Locale;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -32,7 +34,18 @@ public class UsuarioService {
         Setor setor = obterSetor(request);
         Usuario usuario = usuarioMapper.toEntity(request);
         usuario.setSetor(setor);
-        validarEmailUnico(request.email(), null);
+        usuario.setEmail(request.email().toLowerCase(Locale.ROOT));
+        validarEmailUnico(usuario.getEmail(), null);
+        return usuarioMapper.toResponse(usuarioRepository.save(usuario));
+    }
+
+    @Transactional
+    public UsuarioResponse registrarSolicitante(RegistroRequest request, String senhaHash) {
+        String email = request.email().toLowerCase(Locale.ROOT);
+        validarEmailUnico(email, null);
+        Usuario usuario = usuarioMapper.toEntity(
+                new UsuarioRequest(request.nome(), email, request.matricula(), TipoUsuario.SOLICITANTE, null));
+        usuario.setSenhaHash(senhaHash);
         return usuarioMapper.toResponse(usuarioRepository.save(usuario));
     }
 
@@ -74,10 +87,14 @@ public class UsuarioService {
         if (usuario.getTipo() == TipoUsuario.ADMIN) {
             throw new IllegalArgumentException("Administradores não podem ser alterados por este cadastro.");
         }
+        if (usuario.getSenhaHash() != null) {
+            throw new RegraNegocioException("Contas com credencial não podem ser alteradas por este cadastro.");
+        }
         Setor setor = obterSetor(request);
         usuarioMapper.atualizar(request, usuario);
         usuario.setSetor(setor);
-        validarEmailUnico(request.email(), id);
+        usuario.setEmail(request.email().toLowerCase(Locale.ROOT));
+        validarEmailUnico(usuario.getEmail(), id);
         return usuarioMapper.toResponse(usuarioRepository.save(usuario));
     }
 
