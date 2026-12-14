@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -85,6 +86,12 @@ class AutenticacaoControllerTest {
                 .andReturn();
         String token = JsonPath.read(resposta.getResponse().getContentAsString(), "$.token");
         assertThat(jwtDecoder.decode(token).getClaimAsString("perfil")).isEqualTo("ADMIN");
+        mvc.perform(post("/setores").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nome":"Setor autorizado","sigla":"TESTE-AUTH-ADMIN"}
+                                """))
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -146,6 +153,22 @@ class AutenticacaoControllerTest {
         mvc.perform(get("/setores").param("access_token", token))
                 .andExpect(status().isUnauthorized());
 
+        mvc.perform(post("/setores").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nome":"Setor protegido","sigla":"TESTE-AUTH-403"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.mensagem").value("Acesso negado."))
+                .andExpect(jsonPath("$.caminho").value("/setores"));
+
+        mvc.perform(put("/categorias/1").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.caminho").value("/categorias/1"));
+
         mvc.perform(put("/usuarios/{id}", usuario.getId()).contentType(MediaType.APPLICATION_JSON)
                         .header(HttpHeaders.AUTHORIZATION, bearer)
                         .content("""
@@ -162,10 +185,13 @@ class AutenticacaoControllerTest {
         mvc.perform(get("/chamados"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.timestamp").exists())
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.caminho").value("/chamados"));
         mvc.perform(get("/chamados").header(HttpHeaders.AUTHORIZATION, "Bearer invalido"))
                 .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\""))
                 .andExpect(jsonPath("$.status").value(401));
         mvc.perform(get("/auth/login"))
                 .andExpect(status().isUnauthorized());

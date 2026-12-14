@@ -10,6 +10,8 @@
 @dataFim = 2100-12-31T23:59:59
 
 @senhaExemplo = senha-local-http
+@emailAdmin = admin@example.com
+@senhaAdmin = ifrn-admin-local
 
 ### Verificar acesso sem Bearer token (401)
 GET {{baseUrl}}/setores
@@ -44,9 +46,33 @@ Content-Type: application/json
     client.global.set("tokenApi", response.body.token);
 %}
 
-### 01 — Cadastrar setor de exemplo (201)
+### Tentar cadastrar setor com um SOLICITANTE (403)
 POST {{baseUrl}}/setores
 Authorization: Bearer {{tokenApi}}
+Content-Type: application/json
+
+{
+  "nome": "Cadastro negado",
+  "sigla": "NEGADO-{{$uuid}}"
+}
+
+### Entrar com o administrador local (200)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{emailAdmin}}",
+  "senha": "{{senhaAdmin}}"
+}
+
+> {%
+    client.assert(response.status === 200, "Confira as credenciais do administrador antes de continuar.");
+    client.global.set("tokenAdmin", response.body.token);
+%}
+
+### 01 — Cadastrar setor de exemplo (201)
+POST {{baseUrl}}/setores
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -70,7 +96,7 @@ Authorization: Bearer {{tokenApi}}
 
 ### 04 — Atualizar setor (200)
 PUT {{baseUrl}}/setores/{{exemploSetorId}}
-Authorization: Bearer {{tokenApi}}
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -80,7 +106,7 @@ Content-Type: application/json
 
 ### 05 — Cadastrar categoria vinculada ao setor (201)
 POST {{baseUrl}}/categorias
-Authorization: Bearer {{tokenApi}}
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -104,7 +130,7 @@ Authorization: Bearer {{tokenApi}}
 
 ### 08 — Atualizar categoria (200)
 PUT {{baseUrl}}/categorias/{{exemploCategoriaId}}
-Authorization: Bearer {{tokenApi}}
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -344,15 +370,15 @@ Content-Type: application/json
 
 ### 34 — Exemplo de bloqueio: categoria com chamados (409 esperado)
 DELETE {{baseUrl}}/categorias/{{exemploCategoriaId}}
-Authorization: Bearer {{tokenApi}}
+Authorization: Bearer {{tokenAdmin}}
 
 ### 35 — Exemplo de bloqueio: setor com vínculos (409 esperado)
 DELETE {{baseUrl}}/setores/{{exemploSetorId}}
-Authorization: Bearer {{tokenApi}}
+Authorization: Bearer {{tokenAdmin}}
 
 ### 36 — Cadastrar setor descartável para demonstrar DELETE com sucesso (201)
 POST {{baseUrl}}/setores
-Authorization: Bearer {{tokenApi}}
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -367,7 +393,7 @@ Content-Type: application/json
 
 ### 37 — Cadastrar categoria descartável sem chamados (201)
 POST {{baseUrl}}/categorias
-Authorization: Bearer {{tokenApi}}
+Authorization: Bearer {{tokenAdmin}}
 Content-Type: application/json
 
 {
@@ -383,8 +409,8 @@ Content-Type: application/json
 
 ### 38 — Excluir categoria sem chamados (204, sem corpo)
 DELETE {{baseUrl}}/categorias/{{exemploCategoriaDescartavelId}}
-Authorization: Bearer {{tokenApi}}
+Authorization: Bearer {{tokenAdmin}}
 
 ### 39 — Excluir setor que ficou sem vínculos (204, sem corpo)
 DELETE {{baseUrl}}/setores/{{exemploSetorDescartavelId}}
-Authorization: Bearer {{tokenApi}}
+Authorization: Bearer {{tokenAdmin}}

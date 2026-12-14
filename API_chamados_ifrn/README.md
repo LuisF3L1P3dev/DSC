@@ -53,6 +53,8 @@ O Compose aceita `JWT_EXPIRATION_SECONDS`, com padrão de 3600 segundos, e `JWT_
 
 A API valida a assinatura, o emissor, a expiração e os dados de identidade do JWT a cada requisição autenticada. Token ausente ou inválido devolve `401` em JSON. O login e as requisições autenticadas funcionam sem sessão HTTP.
 
+Cadastrar, atualizar ou excluir setores e categorias exige o perfil `ADMIN`. Um usuário autenticado sem esse perfil recebe `403`. Tanto o `401` como o `403` retornam os campos `timestamp`, `status`, `mensagem` e `caminho`.
+
 ### Administrador inicial
 
 Ao subir o Compose, a aplicação executa as migrations e cria o administrador inicial se a conta ainda não existir. Para a demonstração local, use o e-mail `admin@example.com` e a senha `ifrn-admin-local` em `POST /auth/login`.
@@ -67,7 +69,7 @@ Para usar credenciais próprias, configure `ADMIN_EMAIL` e `ADMIN_PASSWORD` no a
 
 ### Coleção de requisições `.http`
 
-Abra [requisicoes.http](requisicoes.http) no HTTP Client do IntelliJ IDEA. Com a API iniciada, execute os blocos de cima para baixo, um por vez, e confira o código HTTP indicado em cada título. O início da coleção demonstra o `401` e obtém o token usado nos blocos seguintes. Os outros exemplos de erro cobrem `400`, `404` e `409`.
+Abra [requisicoes.http](requisicoes.http) no HTTP Client do IntelliJ IDEA. Com a API iniciada, execute os blocos de cima para baixo, um por vez, e confira o código HTTP indicado em cada título. O início da coleção demonstra `401` sem token e `403` com um solicitante tentando cadastrar um setor. Em seguida, usa o login do administrador para as alterações de setores e categorias. Se você configurou credenciais próprias, ajuste `emailAdmin` e `senhaAdmin` na coleção.
 
 O arquivo cobre todos os endpoints exigidos e seus filtros. Ele cria os próprios dados de exemplo e usa scripts de resposta para capturar IDs e e-mail, reutilizados nos blocos seguintes por variáveis como `{{exemploChamadoId}}`. A sintaxe segue a [documentação do HTTP Client](https://www.jetbrains.com/help/idea/http-client-reference.html); as variáveis dinâmicas geram siglas e e-mails novos em cada execução, conforme a [referência de variáveis](https://www.jetbrains.com/help/idea/http-client-variables.html).
 

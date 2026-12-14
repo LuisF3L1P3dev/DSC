@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -87,6 +88,16 @@ class ApiExceptionHandlerTest {
                 .andExpect(jsonPath("$.caminho").value("/teste/conflito"));
     }
 
+    @Test
+    void acessoNegadoDentroDoControllerRetorna403Padronizado() throws Exception {
+        mvc.perform(get("/teste/acesso-negado"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.mensagem").value("Acesso negado."))
+                .andExpect(jsonPath("$.caminho").value("/teste/acesso-negado"));
+    }
+
     @RestController
     static class ControllerDeTeste {
 
@@ -103,6 +114,11 @@ class ApiExceptionHandlerTest {
         @GetMapping("/teste/conflito")
         void conflito() {
             throw new RegraNegocioException("Setor possui vínculos.");
+        }
+
+        @GetMapping("/teste/acesso-negado")
+        void acessoNegado() {
+            throw new AccessDeniedException("Detalhe interno da autorização.");
         }
     }
 }

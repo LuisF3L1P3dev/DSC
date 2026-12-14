@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.ErrorResponse;
@@ -27,6 +28,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler({BadCredentialsException.class, AccountStatusException.class})
     public ResponseEntity<ErroResponse> credenciaisInvalidas(HttpServletRequest request) {
         return resposta(HttpStatus.UNAUTHORIZED, "E-mail ou senha inválidos.", request);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErroResponse> acessoNegado(HttpServletRequest request) {
+        return resposta(HttpStatus.FORBIDDEN, "Acesso negado.", request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
