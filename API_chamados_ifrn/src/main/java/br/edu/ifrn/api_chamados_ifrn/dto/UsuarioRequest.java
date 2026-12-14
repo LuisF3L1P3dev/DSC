@@ -1,6 +1,5 @@
 package br.edu.ifrn.api_chamados_ifrn.dto;
 
-import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -21,9 +20,8 @@ public record UsuarioRequest(
         @Size(max = 255, message = "A matrícula deve ter no máximo 255 caracteres.")
         String matricula,
 
-        @NotNull(message = "O tipo de usuário é obrigatório.")
-        TipoUsuario tipo,
-
+        @NotNull(message = "O setor é obrigatório.")
         @Positive(message = "O ID do setor deve ser positivo.")
-        Long setorId) {
+        Long setorId,
+        String senha) {
 }

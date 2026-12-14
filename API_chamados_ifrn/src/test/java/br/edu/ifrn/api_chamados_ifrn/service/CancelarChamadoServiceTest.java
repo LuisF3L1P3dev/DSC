@@ -7,10 +7,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import br.edu.ifrn.api_chamados_ifrn.dto.CancelarChamadoRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoResponse;
 import br.edu.ifrn.api_chamados_ifrn.exception.RecursoNaoEncontradoException;
 import br.edu.ifrn.api_chamados_ifrn.exception.RegraNegocioException;
+import org.springframework.security.access.AccessDeniedException;
+import br.edu.ifrn.api_chamados_ifrn.mapper.ChamadoMapperImpl;
+import br.edu.ifrn.api_chamados_ifrn.mapper.InteracaoMapper;
+import br.edu.ifrn.api_chamados_ifrn.mapper.InteracaoMapperImpl;
 import br.edu.ifrn.api_chamados_ifrn.model.Categoria;
 import br.edu.ifrn.api_chamados_ifrn.model.Chamado;
 import br.edu.ifrn.api_chamados_ifrn.model.Prioridade;
@@ -20,14 +23,15 @@ import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import br.edu.ifrn.api_chamados_ifrn.model.Usuario;
 import br.edu.ifrn.api_chamados_ifrn.repository.CategoriaRepository;
 import br.edu.ifrn.api_chamados_ifrn.repository.ChamadoRepository;
+import br.edu.ifrn.api_chamados_ifrn.repository.InteracaoRepository;
 import br.edu.ifrn.api_chamados_ifrn.repository.UsuarioRepository;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -43,16 +47,25 @@ class CancelarChamadoServiceTest {
     @Mock
     private CategoriaRepository categoriaRepository;
 
-    @InjectMocks
+    @Mock
+    private InteracaoRepository interacaoRepository;
+
     private ChamadoService chamadoService;
+
+    @BeforeEach
+    void configurarServico() {
+        InteracaoMapper interacaoMapper = new InteracaoMapperImpl();
+        chamadoService = new ChamadoService(chamadoRepository, usuarioRepository, categoriaRepository,
+                interacaoRepository, new ChamadoMapperImpl(interacaoMapper), interacaoMapper);
+    }
 
     @Test
     void cancelaChamadoAbertoPeloProprioSolicitante() {
         Chamado chamado = chamadoAberto(1L, 1L);
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
         when(chamadoRepository.save(any(Chamado.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        ChamadoResponse response = chamadoService.cancelar(1L, new CancelarChamadoRequest(1L));
+        ChamadoResponse response = chamadoService.cancelar(1L, 1L);
 
         assertThat(response.status()).isEqualTo(Status.CANCELADO);
         assertThat(response.solicitanteId()).isEqualTo(1L);
@@ -61,9 +74,9 @@ class CancelarChamadoServiceTest {
 
     @Test
     void rejeitaChamadoInexistente() {
-        when(chamadoRepository.findById(99L)).thenReturn(Optional.empty());
+        when(chamadoRepository.buscarParaAtualizacao(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> chamadoService.cancelar(99L, new CancelarChamadoRequest(1L)))
+        assertThatThrownBy(() -> chamadoService.cancelar(99L, 1L))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
                 .hasMessage("Chamado n\u00e3o encontrado: 99");
         verify(chamadoRepository, never()).save(any());
@@ -71,11 +84,11 @@ class CancelarChamadoServiceTest {
 
     @Test
     void rejeitaCancelamentoPorOutroSolicitante() {
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamadoAberto(1L, 1L)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamadoAberto(1L, 1L)));
 
-        assertThatThrownBy(() -> chamadoService.cancelar(1L, new CancelarChamadoRequest(2L)))
-                .isInstanceOf(RegraNegocioException.class)
-                .hasMessage("Somente o solicitante do chamado pode cancel\u00e1-lo.");
+        assertThatThrownBy(() -> chamadoService.cancelar(1L, 2L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("Este chamado pertence a outro solicitante.");
         verify(chamadoRepository, never()).save(any());
     }
 
@@ -84,9 +97,9 @@ class CancelarChamadoServiceTest {
     void rejeitaChamadoQueNaoEstaAberto(Status status) {
         Chamado chamado = chamadoAberto(1L, 1L);
         chamado.setStatus(status);
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
 
-        assertThatThrownBy(() -> chamadoService.cancelar(1L, new CancelarChamadoRequest(1L)))
+        assertThatThrownBy(() -> chamadoService.cancelar(1L, 1L))
                 .isInstanceOf(RegraNegocioException.class)
                 .hasMessage("Somente chamados com status ABERTO podem ser cancelados.");
         verify(chamadoRepository, never()).save(any());

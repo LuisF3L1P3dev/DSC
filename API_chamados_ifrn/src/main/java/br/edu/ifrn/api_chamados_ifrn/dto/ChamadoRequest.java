@@ -20,10 +20,6 @@ public record ChamadoRequest(
 
         Prioridade prioridade,
 
-        @NotNull(message = "O solicitante é obrigatório.")
-        @Positive(message = "O ID do solicitante deve ser positivo.")
-        Long solicitanteId,
-
         @NotNull(message = "A categoria é obrigatória.")
         @Positive(message = "O ID da categoria deve ser positivo.")
         Long categoriaId) {

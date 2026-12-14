@@ -6,7 +6,7 @@ O projeto usa Java 21, Spring Boot 4, Maven, Spring Data JPA/Hibernate, Bean Val
 
 ## Executar com Docker Compose
 
-É necessário ter Docker com Docker Compose disponível e as portas locais **8080** e **5432** livres. O build usa Maven com JDK 21 dentro do Docker; a execução da API usa JRE 21.
+É necessário ter Docker com Docker Compose disponível e as portas locais **8080** e **5432** livres. A API e o PostgreSQL são publicados apenas em `127.0.0.1`. O build usa Maven com JDK 21 dentro do Docker, e a execução da API usa JRE 21.
 
 Abra um terminal na pasta `API_chamados_ifrn`, onde está o [docker-compose.yml](docker-compose.yml), e execute:
 
@@ -23,37 +23,101 @@ docker compose ps
 docker compose logs -f api
 ```
 
-Quando aparecer a mensagem de aplicação iniciada (`Started ApiChamadosIfrnApplication`), acesse:
+Quando aparecer a mensagem de aplicação iniciada (`Started ApiChamadosIfrnApplication`), use `http://localhost:8080` como URL base. Somente os dois endpoints de autenticação aceitam chamadas sem credencial. As demais rotas, incluindo a documentação em `/v3/api-docs` e `/swagger-ui.html`, exigem `Authorization: Bearer <token>`.
 
-- API: `http://localhost:8080` como URL base; por exemplo, [GET /setores](http://localhost:8080/setores).
-- Swagger UI: [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html).
-- OpenAPI em JSON: [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs).
+## Fluxo de login no PowerShell
 
-### Exemplos de consulta no PowerShell
+O Compose aplica as migrations e cria o administrador inicial. As credenciais padrão de demonstração são `admin@example.com` e `ifrn-admin-local`. Para definir outras credenciais, configure `ADMIN_EMAIL` e `ADMIN_PASSWORD` antes de subir o Compose pela primeira vez. A senha é armazenada com BCrypt. Alterar `ADMIN_PASSWORD` depois da criação da conta preserva a senha já cadastrada.
 
-Listar setores:
+Execute os blocos abaixo na mesma sessão do PowerShell. O exemplo cria um solicitante e um técnico com e-mails únicos para poder ser repetido. Se você alterou as credenciais iniciais, use os seus valores na primeira chamada a `Obter-CabecalhoBearer`.
 
 ```powershell
-Invoke-RestMethod -Uri "http://localhost:8080/setores?page=0&size=10"
+$baseUrl = "http://localhost:8080"
+$sufixo = [Guid]::NewGuid().ToString("N")
+$senhaExemplo = "senha-local-de-exemplo"
+
+function Obter-CabecalhoBearer {
+    param([string]$Email, [string]$Senha)
+
+    $credenciais = @{ email = $Email; senha = $Senha } | ConvertTo-Json
+    $login = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/login" `
+        -ContentType "application/json" -Body $credenciais
+    @{ Authorization = "Bearer $($login.token)" }
+}
+
+$admin = Obter-CabecalhoBearer -Email "admin@example.com" -Senha "ifrn-admin-local"
+$setores = Invoke-RestMethod -Uri "$baseUrl/setores?size=1&sort=id" -Headers $admin
+$setor = $setores.itens | Select-Object -First 1
+
+$dadosTecnico = @{
+    nome = "Técnico da demonstração"
+    email = "tecnico+$sufixo@example.com"
+    matricula = "TEC-$sufixo"
+    setorId = $setor.id
+    senha = $senhaExemplo
+}
+$tecnicoCriado = Invoke-RestMethod -Method Post -Uri "$baseUrl/usuarios" `
+    -Headers $admin -ContentType "application/json" -Body ($dadosTecnico | ConvertTo-Json)
+$tecnico = Obter-CabecalhoBearer -Email $tecnicoCriado.email -Senha $senhaExemplo
+
+$dadosSolicitante = @{
+    nome = "Solicitante da demonstração"
+    email = "solicitante+$sufixo@example.com"
+    matricula = "SOL-$sufixo"
+    senha = $senhaExemplo
+}
+$solicitanteCriado = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/registrar" `
+    -ContentType "application/json" -Body ($dadosSolicitante | ConvertTo-Json)
+$solicitante = Obter-CabecalhoBearer -Email $solicitanteCriado.email -Senha $senhaExemplo
 ```
 
-Listar chamados abertos:
+O login recebe `email` e `senha`. A resposta devolve `token`, `tipo` com o valor `Bearer` e `expiraEm` com a data e hora de expiração. O exemplo usa o token no cabeçalho `Authorization: Bearer <token>`. A mesma rota de consulta limita os resultados de acordo com o perfil.
 
 ```powershell
-Invoke-RestMethod -Uri "http://localhost:8080/chamados?status=ABERTO&page=0&size=10"
+Invoke-RestMethod -Uri "$baseUrl/chamados?page=0&size=10" -Headers $admin
+Invoke-RestMethod -Uri "$baseUrl/chamados?page=0&size=10" -Headers $solicitante
+Invoke-RestMethod -Uri "$baseUrl/chamados?page=0&size=10" -Headers $tecnico
 ```
 
-As páginas começam em `0`. O tamanho padrão é de 10 itens e o limite é de 50. Em um banco novo, a listagem de chamados estará vazia até que um chamado seja aberto.
+No Compose, `JWT_EXPIRATION_SECONDS` tem padrão de 3600 segundos. `JWT_SECRET` aceita uma chave de pelo menos 32 bytes codificada em Base64. Quando a chave é omitida, a aplicação gera uma nova a cada inicialização e os tokens anteriores deixam de valer.
 
-### Coleção de requisições `.http`
+## Endpoints por perfil
 
-Abra [requisicoes.http](requisicoes.http) no HTTP Client do IntelliJ IDEA. Com a API iniciada, execute os blocos de cima para baixo, um por vez, usando o botão de execução ao lado de cada requisição. Confira o código HTTP indicado no título antes de seguir; os blocos marcados como erro esperado demonstram os retornos 400, 404 e 409.
+| Método e rota | Perfil e acesso |
+| --- | --- |
+| `POST /auth/registrar` | Público. Cria um `SOLICITANTE` com `nome`, `email`, `matricula` e `senha`. |
+| `POST /auth/login` | Público. Valida as credenciais e devolve o JWT. |
+| `GET /setores`, `GET /setores/{id}`, `GET /setores/{setorId}/categorias` | Qualquer perfil autenticado. Consulta setores e as categorias de um setor. |
+| `GET /categorias`, `GET /categorias/{id}` | Qualquer perfil autenticado. Consulta categorias. |
+| `POST /setores`, `PUT /setores/{id}`, `DELETE /setores/{id}` | `ADMIN`. Gerencia setores. |
+| `POST /categorias`, `PUT /categorias/{id}`, `DELETE /categorias/{id}` | `ADMIN`. Gerencia categorias. |
+| `GET /usuarios`, `GET /usuarios/{id}` | `ADMIN`. Consulta usuários. |
+| `POST /usuarios`, `PUT /usuarios/{id}`, `PATCH /usuarios/{id}/desativar` | `ADMIN`. Cadastra, edita e desativa técnicos. |
+| `GET /chamados`, `GET /chamados/{id}` | `ADMIN` consulta todos. `SOLICITANTE` consulta os próprios. `TECNICO` consulta os do seu setor. |
+| `GET /usuarios/{id}/chamados` | `ADMIN` consulta por usuário. `SOLICITANTE` usa o próprio ID. `TECNICO` usa o próprio ID e vê os chamados atribuídos a ele no setor atual. |
+| `POST /chamados` | `SOLICITANTE`. Abre um chamado próprio. |
+| `PATCH /chamados/{id}/cancelar` | `SOLICITANTE`. Cancela um chamado próprio enquanto está aberto. |
+| `PATCH /chamados/{id}/assumir` | `TECNICO`. Assume um chamado aberto do seu setor e muda o status para `EM_ATENDIMENTO`. |
+| `POST /chamados/{id}/interacoes` | `SOLICITANTE` do chamado ou `TECNICO` atribuído do setor responsável. Aceita interações em chamados abertos ou em atendimento. |
+| `PATCH /chamados/{id}/resolver` | `TECNICO` atribuído do setor responsável. Resolve o chamado em atendimento e grava a data de fechamento. |
+
+A abertura recebe `titulo`, `descricao`, `local`, `categoriaId` e, opcionalmente, `prioridade`. A interação recebe `texto`, e a resolução recebe `solucao`. Assumir e cancelar dispensam corpo. A API identifica o autor da operação pelo JWT.
+
+O cadastro de técnico recebe `nome`, `email`, `matricula`, `setorId` e `senha`. Na edição, omita `senha` para preservar a credencial. A desativação bloqueia o login e invalida os tokens da conta.
+
+Em `GET /chamados`, use `status`, `prioridade`, `setorId`, `categoriaId`, `solicitanteId`, `tecnicoId`, `dataInicio` e `dataFim` para filtrar. Os filtros respeitam o acesso do perfil. As páginas começam em `0`, têm 10 itens por padrão e aceitam até 50 itens.
+
+A API retorna `401` em caso de credenciais inválidas no login ou de token ausente ou inválido em rotas protegidas. Um usuário autenticado sem acesso à operação recebe `403`. Os dois retornos trazem `timestamp`, `status`, `mensagem` e `caminho`.
+
+## Coleção de requisições `.http`
+
+Abra [requisicoes.http](requisicoes.http) no HTTP Client do IntelliJ IDEA. Com a API iniciada, execute os blocos de cima para baixo, um por vez, e confira o código HTTP indicado em cada título. O início da coleção demonstra `401` sem token e `403` com um solicitante tentando cadastrar um setor. Em seguida, usa o login do administrador para as alterações de setores e categorias. Se você configurou credenciais próprias, ajuste `emailAdmin` e `senhaAdmin` na coleção.
 
 O arquivo cobre todos os endpoints exigidos e seus filtros. Ele cria os próprios dados de exemplo e usa scripts de resposta para capturar IDs e e-mail, reutilizados nos blocos seguintes por variáveis como `{{exemploChamadoId}}`. A sintaxe segue a [documentação do HTTP Client](https://www.jetbrains.com/help/idea/http-client-reference.html); as variáveis dinâmicas geram siglas e e-mails novos em cada execução, conforme a [referência de variáveis](https://www.jetbrains.com/help/idea/http-client-variables.html).
 
 A sequência inclui cadastro e atualização, abertura de chamado, interações, atendimento, resolução e um segundo chamado para cancelamento. As exclusões com sucesso usam uma categoria e um setor descartáveis, criados no fim da coleção. Os usuários e os chamados de demonstração permanecem no banco após a execução.
 
-### Parar os serviços
+## Parar os serviços
 
 ```powershell
 docker compose down
@@ -83,6 +147,7 @@ As migrations estão em [src/main/resources/db/migration](src/main/resources/db/
 | --- | --- |
 | [V1__criar_tabelas.sql](src/main/resources/db/migration/V1__criar_tabelas.sql) | Cria as cinco tabelas, os relacionamentos e as restrições de integridade. |
 | [V2__inserir_dados_iniciais.sql](src/main/resources/db/migration/V2__inserir_dados_iniciais.sql) | Insere dois setores, quatro categorias e quatro usuários. |
+| [V3__adicionar_campos_de_autenticacao.sql](src/main/resources/db/migration/V3__adicionar_campos_de_autenticacao.sql) | Adiciona o perfil ADMIN e os campos de hash da senha e de ativação. |
 
 O nome segue o padrão `V<versão>__<descrição>.sql`, com dois sublinhados entre a versão e a descrição. Cada mudança do banco deve entrar em uma nova versão, como `V3__descricao_da_mudanca.sql`.
 
@@ -96,7 +161,7 @@ Para consultar o histórico usando os valores padrão do Compose:
 docker compose exec db psql -U ifrn -d chamados -c "SELECT version, description, checksum, success FROM flyway_schema_history ORDER BY installed_rank;"
 ```
 
-Após a primeira inicialização bem-sucedida, o histórico deve conter as versões `1` e `2` com `success = true`.
+Após a primeira inicialização bem-sucedida, o histórico deve conter as versões `1`, `2` e `3` com `success = true`. A V3 mantém os usuários existentes ativos e deixa o hash de senha vazio até que cada conta receba uma credencial.
 
 ### O que acontece se uma migration aplicada mudar
 
@@ -125,7 +190,7 @@ Em um banco criado do zero, a V2 cadastra os setores COTIC e Manutenção, as ca
 | 3 | Carlos | `TECNICO` | COTIC |
 | 4 | Daniela | `TECNICO` | Manutenção |
 
-O projeto não prevê autenticação. As ações dos chamados identificam o usuário responsável no corpo da requisição, com `solicitanteId`, `tecnicoId` ou `autorId`; os services verificam as regras correspondentes.
+Os usuários carregados pela V2 ainda precisam de uma credencial para fazer login. Use o cadastro público para uma conta solicitante ou atribua uma senha inicial a um técnico pelo fluxo administrativo.
 
 ## Documentos do projeto
 

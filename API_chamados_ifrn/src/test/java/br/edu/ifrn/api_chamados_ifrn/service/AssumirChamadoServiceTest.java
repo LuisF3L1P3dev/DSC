@@ -7,10 +7,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import br.edu.ifrn.api_chamados_ifrn.dto.AssumirChamadoRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoResponse;
 import br.edu.ifrn.api_chamados_ifrn.exception.RecursoNaoEncontradoException;
 import br.edu.ifrn.api_chamados_ifrn.exception.RegraNegocioException;
+import br.edu.ifrn.api_chamados_ifrn.mapper.ChamadoMapperImpl;
+import br.edu.ifrn.api_chamados_ifrn.mapper.InteracaoMapper;
+import br.edu.ifrn.api_chamados_ifrn.mapper.InteracaoMapperImpl;
 import br.edu.ifrn.api_chamados_ifrn.model.Categoria;
 import br.edu.ifrn.api_chamados_ifrn.model.Chamado;
 import br.edu.ifrn.api_chamados_ifrn.model.Prioridade;
@@ -20,14 +22,16 @@ import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import br.edu.ifrn.api_chamados_ifrn.model.Usuario;
 import br.edu.ifrn.api_chamados_ifrn.repository.CategoriaRepository;
 import br.edu.ifrn.api_chamados_ifrn.repository.ChamadoRepository;
+import br.edu.ifrn.api_chamados_ifrn.repository.InteracaoRepository;
 import br.edu.ifrn.api_chamados_ifrn.repository.UsuarioRepository;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class AssumirChamadoServiceTest {
@@ -41,18 +45,27 @@ class AssumirChamadoServiceTest {
     @Mock
     private CategoriaRepository categoriaRepository;
 
-    @InjectMocks
+    @Mock
+    private InteracaoRepository interacaoRepository;
+
     private ChamadoService chamadoService;
+
+    @BeforeEach
+    void configurarServico() {
+        InteracaoMapper interacaoMapper = new InteracaoMapperImpl();
+        chamadoService = new ChamadoService(chamadoRepository, usuarioRepository, categoriaRepository,
+                interacaoRepository, new ChamadoMapperImpl(interacaoMapper), interacaoMapper);
+    }
 
     @Test
     void atribuiTecnicoDoSetorEAvancaStatus() {
         Chamado chamado = chamadoAberto(1L, 10L);
         Usuario tecnico = usuario(3L, TipoUsuario.TECNICO, 10L);
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
         when(usuarioRepository.findById(3L)).thenReturn(Optional.of(tecnico));
         when(chamadoRepository.save(any(Chamado.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        ChamadoResponse response = chamadoService.assumir(1L, new AssumirChamadoRequest(3L));
+        ChamadoResponse response = chamadoService.assumir(1L, 3L);
 
         assertThat(response.status()).isEqualTo(Status.EM_ATENDIMENTO);
         assertThat(response.tecnicoId()).isEqualTo(3L);
@@ -61,9 +74,9 @@ class AssumirChamadoServiceTest {
 
     @Test
     void rejeitaChamadoInexistente() {
-        when(chamadoRepository.findById(99L)).thenReturn(Optional.empty());
+        when(chamadoRepository.buscarParaAtualizacao(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> chamadoService.assumir(99L, new AssumirChamadoRequest(3L)))
+        assertThatThrownBy(() -> chamadoService.assumir(99L, 3L))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
                 .hasMessage("Chamado não encontrado: 99");
         verify(usuarioRepository, never()).findById(3L);
@@ -74,21 +87,21 @@ class AssumirChamadoServiceTest {
     void rejeitaChamadoQueNaoEstaAberto() {
         Chamado chamado = chamadoAberto(1L, 10L);
         chamado.setStatus(Status.EM_ATENDIMENTO);
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamado));
+        when(usuarioRepository.findById(3L)).thenReturn(Optional.of(usuario(3L, TipoUsuario.TECNICO, 10L)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
 
-        assertThatThrownBy(() -> chamadoService.assumir(1L, new AssumirChamadoRequest(3L)))
+        assertThatThrownBy(() -> chamadoService.assumir(1L, 3L))
                 .isInstanceOf(RegraNegocioException.class)
                 .hasMessage("Somente chamados com status ABERTO podem ser assumidos.");
-        verify(usuarioRepository, never()).findById(3L);
         verify(chamadoRepository, never()).save(any());
     }
 
     @Test
     void rejeitaTecnicoInexistente() {
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamadoAberto(1L, 10L)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamadoAberto(1L, 10L)));
         when(usuarioRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> chamadoService.assumir(1L, new AssumirChamadoRequest(99L)))
+        assertThatThrownBy(() -> chamadoService.assumir(1L, 99L))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
                 .hasMessage("Usuário não encontrado: 99");
         verify(chamadoRepository, never()).save(any());
@@ -96,27 +109,27 @@ class AssumirChamadoServiceTest {
 
     @Test
     void rejeitaSolicitanteComoTecnicoResponsavel() {
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamadoAberto(1L, 10L)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamadoAberto(1L, 10L)));
         when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario(1L, TipoUsuario.SOLICITANTE, null)));
 
-        assertThatThrownBy(() -> chamadoService.assumir(1L, new AssumirChamadoRequest(1L)))
-                .isInstanceOf(RegraNegocioException.class)
-                .hasMessage("O usuário informado não é um técnico.");
+        assertThatThrownBy(() -> chamadoService.assumir(1L, 1L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("O atendimento exige um técnico ativo vinculado a um setor.");
         verify(chamadoRepository, never()).save(any());
     }
 
     @Test
     void rejeitaTecnicoSemSetorOuDeOutroSetor() {
-        when(chamadoRepository.findById(1L)).thenReturn(Optional.of(chamadoAberto(1L, 10L)));
+        when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamadoAberto(1L, 10L)));
         when(usuarioRepository.findById(3L)).thenReturn(Optional.of(usuario(3L, TipoUsuario.TECNICO, null)));
         when(usuarioRepository.findById(4L)).thenReturn(Optional.of(usuario(4L, TipoUsuario.TECNICO, 20L)));
 
-        assertThatThrownBy(() -> chamadoService.assumir(1L, new AssumirChamadoRequest(3L)))
-                .isInstanceOf(RegraNegocioException.class)
-                .hasMessage("O técnico deve pertencer ao setor da categoria do chamado.");
-        assertThatThrownBy(() -> chamadoService.assumir(1L, new AssumirChamadoRequest(4L)))
-                .isInstanceOf(RegraNegocioException.class)
-                .hasMessage("O técnico deve pertencer ao setor da categoria do chamado.");
+        assertThatThrownBy(() -> chamadoService.assumir(1L, 3L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("O atendimento exige um técnico ativo vinculado a um setor.");
+        assertThatThrownBy(() -> chamadoService.assumir(1L, 4L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("O chamado pertence a outro setor.");
         verify(chamadoRepository, never()).save(any());
     }
 
