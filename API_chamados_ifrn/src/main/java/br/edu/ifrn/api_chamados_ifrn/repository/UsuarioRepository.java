@@ -6,11 +6,22 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     boolean existsBySetor_Id(Long setorId);
 
     Optional<Usuario> findByEmailIgnoreCase(String email);
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO usuario (nome, email, matricula, tipo, senha_hash)
+            VALUES ('Administrador', :email, 'ADMIN', 'ADMIN', :senhaHash)
+            ON CONFLICT (email) DO NOTHING
+            """, nativeQuery = true)
+    void inserirAdminInicial(@Param("email") String email, @Param("senhaHash") String senhaHash);
 
     boolean existsByEmailIgnoreCase(String email);
 

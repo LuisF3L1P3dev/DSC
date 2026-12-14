@@ -6,7 +6,7 @@ O projeto usa Java 21, Spring Boot 4, Maven, Spring Data JPA/Hibernate, Bean Val
 
 ## Executar com Docker Compose
 
-É necessário ter Docker com Docker Compose disponível e as portas locais **8080** e **5432** livres. O build usa Maven com JDK 21 dentro do Docker; a execução da API usa JRE 21.
+É necessário ter Docker com Docker Compose disponível e as portas locais **8080** e **5432** livres. A API e o PostgreSQL são publicados apenas em `127.0.0.1`. O build usa Maven com JDK 21 dentro do Docker, e a execução da API usa JRE 21.
 
 Abra um terminal na pasta `API_chamados_ifrn`, onde está o [docker-compose.yml](docker-compose.yml), e execute:
 
@@ -52,6 +52,18 @@ $resposta = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/login" -ContentTy
 O Compose aceita `JWT_EXPIRATION_SECONDS`, com padrão de 3600 segundos, e `JWT_SECRET`, uma chave de pelo menos 32 bytes codificada em Base64. Sem uma chave configurada, a aplicação gera uma nova a cada inicialização, e tokens anteriores perdem a validade após reiniciar.
 
 A API valida a assinatura, o emissor, a expiração e os dados de identidade do JWT a cada requisição autenticada. Token ausente ou inválido devolve `401` em JSON. O login e as requisições autenticadas funcionam sem sessão HTTP.
+
+### Administrador inicial
+
+Ao subir o Compose, a aplicação executa as migrations e cria o administrador inicial se a conta ainda não existir. Para a demonstração local, use o e-mail `admin@example.com` e a senha `ifrn-admin-local` em `POST /auth/login`.
+
+```powershell
+$baseUrl = "http://localhost:8080"
+$loginAdmin = @{ email = "admin@example.com"; senha = "ifrn-admin-local" }
+$respostaAdmin = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/login" -ContentType "application/json" -Body ($loginAdmin | ConvertTo-Json)
+```
+
+Para usar credenciais próprias, configure `ADMIN_EMAIL` e `ADMIN_PASSWORD` no ambiente antes de subir o Compose pela primeira vez. A senha é gravada com BCrypt. Reiniciar o serviço ou alterar `ADMIN_PASSWORD` no ambiente preserva o hash da conta já criada. Se o e-mail estiver em uso por um solicitante ou técnico, a inicialização falha e o perfil da conta é preservado. Fora do Compose, informe as duas variáveis para ativar o cadastro inicial.
 
 ### Coleção de requisições `.http`
 

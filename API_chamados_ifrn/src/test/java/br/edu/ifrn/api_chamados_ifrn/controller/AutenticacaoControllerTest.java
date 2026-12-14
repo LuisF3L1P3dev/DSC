@@ -2,6 +2,7 @@ package br.edu.ifrn.api_chamados_ifrn.controller;
 
 import static br.edu.ifrn.api_chamados_ifrn.config.AutenticacaoConfig.EMISSOR_JWT;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -9,13 +10,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import br.edu.ifrn.api_chamados_ifrn.config.AdminInicializador;
+import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import br.edu.ifrn.api_chamados_ifrn.repository.UsuarioRepository;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.validation.Validator;
 import java.time.Duration;
 import java.time.Instant;
 import javax.crypto.SecretKey;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
@@ -24,6 +29,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -49,6 +55,50 @@ class AutenticacaoControllerTest {
 
     @Autowired
     private JwtEncoder jwtEncoder;
+
+    @Autowired
+    private JwtDecoder jwtDecoder;
+
+    @Autowired
+    private Validator validator;
+
+    @Test
+    void criaAdministradorComBCryptEConservaCredencialAoRepetirSeed() throws Exception {
+        String email = "admin.seed@example.com";
+        String senha = "senha-de-admin-no-teste";
+        var argumentos = new DefaultApplicationArguments();
+        new AdminInicializador(usuarioRepository, passwordEncoder, validator, email, senha).run(argumentos);
+        new AdminInicializador(usuarioRepository, passwordEncoder, validator, "ADMIN.SEED@EXAMPLE.COM",
+                "outra-senha-local").run(argumentos);
+
+        var admin = usuarioRepository.findByEmailIgnoreCase(email).orElseThrow();
+        assertThat(admin.getTipo()).isEqualTo(TipoUsuario.ADMIN);
+        assertThat(admin.isAtivo()).isTrue();
+        assertThat(admin.getSetor()).isNull();
+        assertThat(passwordEncoder.matches(senha, admin.getSenhaHash())).isTrue();
+
+        var resposta = mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","senha":"%s"}
+                                """.formatted(email, senha)))
+                .andExpect(status().isOk())
+                .andReturn();
+        String token = JsonPath.read(resposta.getResponse().getContentAsString(), "$.token");
+        assertThat(jwtDecoder.decode(token).getClaimAsString("perfil")).isEqualTo("ADMIN");
+    }
+
+    @Test
+    void seedRecusaEmailJaVinculadoASolicitante() {
+        var seed = new AdminInicializador(usuarioRepository, passwordEncoder, validator, "ANA@example.com",
+                "senha-de-admin-no-teste");
+
+        assertThatThrownBy(() -> seed.run(new DefaultApplicationArguments()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("ADMIN_EMAIL");
+        var solicitante = usuarioRepository.findByEmailIgnoreCase("ana@example.com").orElseThrow();
+        assertThat(solicitante.getTipo()).isEqualTo(TipoUsuario.SOLICITANTE);
+        assertThat(solicitante.getSenhaHash()).isNull();
+    }
 
     @Test
     void registraSolicitanteEEmiteTokenAssinadoComPerfilEExpiracao() throws Exception {
