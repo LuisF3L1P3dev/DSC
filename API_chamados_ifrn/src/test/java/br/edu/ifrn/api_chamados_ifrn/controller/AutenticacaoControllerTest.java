@@ -65,6 +65,81 @@ class AutenticacaoControllerTest {
     private Validator validator;
 
     @Test
+    void tecnicoAtendeSomenteNoProprioSetorComIdentidadeDoJwt() throws Exception {
+        SolicitanteLogado solicitante = registrarEEntrar("solicitante.setor@example.com");
+        String carlos = entrarComoTecnico(3L);
+        String daniela = entrarComoTecnico(4L);
+        String chamadoRede = abrirComo(solicitante, solicitante.id(), 1);
+        String chamadoInfra = abrirComo(solicitante, solicitante.id(), 3);
+
+        mvc.perform(get("/chamados").param("size", "1").header(HttpHeaders.AUTHORIZATION, carlos))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElementos").value(1))
+                .andExpect(jsonPath("$.itens[0].categoriaId").value(1));
+        mvc.perform(get("/chamados").param("setorId", "2").header(HttpHeaders.AUTHORIZATION, carlos))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(chamadoRede).header(HttpHeaders.AUTHORIZATION, carlos))
+                .andExpect(status().isOk());
+        mvc.perform(get(chamadoInfra).header(HttpHeaders.AUTHORIZATION, carlos))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(chamadoInfra + "/assumir").header(HttpHeaders.AUTHORIZATION, carlos))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(patch(chamadoRede + "/assumir").header(HttpHeaders.AUTHORIZATION, carlos)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"tecnicoId":4}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tecnicoId").value(3))
+                .andExpect(jsonPath("$.status").value("EM_ATENDIMENTO"));
+        mvc.perform(get("/usuarios/3/chamados").header(HttpHeaders.AUTHORIZATION, carlos))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElementos").value(1));
+        mvc.perform(get("/usuarios/3/chamados").header(HttpHeaders.AUTHORIZATION, daniela))
+                .andExpect(status().isForbidden());
+
+        String interacao = """
+                {"texto":"Equipamento verificado","autorId":3}
+                """;
+        String resolucao = """
+                {"solucao":"Cabo substituído","tecnicoId":3}
+                """;
+        mvc.perform(post(chamadoRede + "/interacoes").header(HttpHeaders.AUTHORIZATION, daniela)
+                        .contentType(MediaType.APPLICATION_JSON).content(interacao))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(chamadoRede + "/resolver").header(HttpHeaders.AUTHORIZATION, daniela)
+                        .contentType(MediaType.APPLICATION_JSON).content(resolucao))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(chamadoRede + "/interacoes").header(HttpHeaders.AUTHORIZATION, carlos)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"texto":"Equipamento verificado","autorId":4}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.autorId").value(3));
+        mvc.perform(patch(chamadoRede + "/resolver").header(HttpHeaders.AUTHORIZATION, carlos)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"solucao":"Cabo substituído"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tecnicoId").value(3))
+                .andExpect(jsonPath("$.status").value("RESOLVIDO"))
+                .andExpect(jsonPath("$.dataFechamento").isNotEmpty());
+    }
+
+    private String entrarComoTecnico(Long id) throws Exception {
+        var tecnico = usuarioRepository.findById(id).orElseThrow();
+        tecnico.setSenhaHash(passwordEncoder.encode("senha-tec"));
+        usuarioRepository.flush();
+        var login = mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","senha":"senha-tec"}
+                                """.formatted(tecnico.getEmail())))
+                .andExpect(status().isOk()).andReturn();
+        String token = JsonPath.read(login.getResponse().getContentAsString(), "$.token");
+        return "Bearer " + token;
+    }
+
+    @Test
     void restringeAberturaConsultaInteracaoECancelamentoAoSolicitanteAutenticado() throws Exception {
         SolicitanteLogado ana = registrarEEntrar("ana.auth@example.com");
         SolicitanteLogado bruno = registrarEEntrar("bruno.auth@example.com");
@@ -124,11 +199,15 @@ class AutenticacaoControllerTest {
     }
 
     private String abrirComo(SolicitanteLogado usuario, int outroSolicitante) throws Exception {
+        return abrirComo(usuario, outroSolicitante, 1);
+    }
+
+    private String abrirComo(SolicitanteLogado usuario, int outroSolicitante, int categoriaId) throws Exception {
         return mvc.perform(post("/chamados").header(HttpHeaders.AUTHORIZATION, usuario.bearer())
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"titulo":"Teste de permissão","descricao":"Falha no laboratório","local":"Bloco A",
-                                 "categoriaId":1,"solicitanteId":%d}
-                                """.formatted(outroSolicitante)))
+                                 "categoriaId":%d,"solicitanteId":%d}
+                                """.formatted(categoriaId, outroSolicitante)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.solicitanteId").value(usuario.id()))
                 .andReturn().getResponse().getHeader("Location");
@@ -193,7 +272,7 @@ class AutenticacaoControllerTest {
         mvc.perform(get("/setores").header(HttpHeaders.AUTHORIZATION, bearerTecnico))
                 .andExpect(status().isOk());
         mvc.perform(get("/chamados").header(HttpHeaders.AUTHORIZATION, bearerTecnico))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk());
         mvc.perform(patch(caminhoTecnico + "/desativar").header(HttpHeaders.AUTHORIZATION, bearerTecnico))
                 .andExpect(status().isForbidden());
         mvc.perform(patch(caminhoTecnico + "/desativar").header(HttpHeaders.AUTHORIZATION, bearerAdmin))

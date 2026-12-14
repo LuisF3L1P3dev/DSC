@@ -20,6 +20,7 @@ import br.edu.ifrn.api_chamados_ifrn.model.Chamado;
 import br.edu.ifrn.api_chamados_ifrn.model.Interacao;
 import br.edu.ifrn.api_chamados_ifrn.model.Prioridade;
 import br.edu.ifrn.api_chamados_ifrn.model.Status;
+import br.edu.ifrn.api_chamados_ifrn.model.Setor;
 import br.edu.ifrn.api_chamados_ifrn.model.TipoUsuario;
 import br.edu.ifrn.api_chamados_ifrn.model.Usuario;
 import br.edu.ifrn.api_chamados_ifrn.repository.CategoriaRepository;
@@ -86,7 +87,7 @@ class RegistrarInteracaoServiceTest {
     @Test
     void permiteTecnicoAtribuidoRegistrarInteracaoDuranteAtendimento() {
         Chamado chamado = chamado(1L, Status.EM_ATENDIMENTO, 1L, 3L);
-        Usuario autor = usuario(3L, TipoUsuario.TECNICO);
+        Usuario autor = chamado.getTecnico();
         when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
         when(usuarioRepository.findById(3L)).thenReturn(Optional.of(autor));
         when(interacaoRepository.save(any(Interacao.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -138,17 +139,20 @@ class RegistrarInteracaoServiceTest {
     @EnumSource(value = Status.class, names = {"RESOLVIDO", "CANCELADO"})
     void rejeitaChamadoEncerrado(Status status) {
         when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado(1L, status, 1L, 3L)));
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario(1L, TipoUsuario.SOLICITANTE)));
 
         assertThatThrownBy(() -> chamadoService.registrarInteracao(
                 1L, new InteracaoRequest("Mensagem"), 1L))
                 .isInstanceOf(RegraNegocioException.class)
                 .hasMessage("Chamados resolvidos ou cancelados n\u00e3o aceitam novas intera\u00e7\u00f5es.");
-        verify(usuarioRepository, never()).findById(1L);
         verify(interacaoRepository, never()).save(any());
     }
 
     private static Chamado chamado(Long id, Status status, Long solicitanteId, Long tecnicoId) {
         Categoria categoria = new Categoria();
+        Setor setor = new Setor();
+        setor.setId(10L);
+        categoria.setSetor(setor);
         categoria.setId(5L);
         categoria.setNome("Rede");
 
@@ -162,7 +166,11 @@ class RegistrarInteracaoServiceTest {
         chamado.setDataAbertura(LocalDateTime.of(2026, 1, 1, 9, 0));
         chamado.setSolicitante(usuario(solicitanteId, TipoUsuario.SOLICITANTE));
         chamado.setCategoria(categoria);
-        chamado.setTecnico(tecnicoId == null ? null : usuario(tecnicoId, TipoUsuario.TECNICO));
+        if (tecnicoId != null) {
+            Usuario tecnico = usuario(tecnicoId, TipoUsuario.TECNICO);
+            tecnico.setSetor(setor);
+            chamado.setTecnico(tecnico);
+        }
         return chamado;
     }
 

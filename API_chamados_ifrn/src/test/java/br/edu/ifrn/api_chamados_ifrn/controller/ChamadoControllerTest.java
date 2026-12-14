@@ -92,8 +92,7 @@ class ChamadoControllerTest {
                 .andReturn();
         String caminho = criado.getResponse().getHeader("Location");
 
-        executar(patch(caminho + "/assumir").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"tecnicoId\":3}"))
+        executarComo(patch(caminho + "/assumir"), 3, "TECNICO")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("EM_ATENDIMENTO"))
                 .andExpect(jsonPath("$.tecnicoId").value(3));
@@ -210,8 +209,7 @@ class ChamadoControllerTest {
                 .andReturn();
         String caminho = criado.getResponse().getHeader("Location");
 
-        executar(patch(caminho + "/assumir").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"tecnicoId\":3}"))
+        executarComo(patch(caminho + "/assumir"), 3, "TECNICO")
                 .andExpect(status().isOk());
 
         executarComo(post(caminho + "/interacoes").contentType(MediaType.APPLICATION_JSON)
@@ -258,17 +256,15 @@ class ChamadoControllerTest {
                 .andReturn();
         String caminho = criado.getResponse().getHeader("Location");
 
-        executar(patch(caminho + "/assumir").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"tecnicoId\":3}"))
+        executarComo(patch(caminho + "/assumir"), 3, "TECNICO")
                 .andExpect(status().isOk());
 
-        executar(patch(caminho + "/resolver").contentType(MediaType.APPLICATION_JSON)
+        executarComo(patch(caminho + "/resolver").contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "tecnicoId": 3,
                                   "solucao": "Cabo de rede substitu\u00eddo."
                                 }
-                                """))
+                                """), 3, "TECNICO")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("RESOLVIDO"))
                 .andExpect(jsonPath("$.tecnicoId").value(3))
@@ -280,7 +276,7 @@ class ChamadoControllerTest {
     void devolve400QuandoResolucaoNaoTemSolucaoValida() throws Exception {
         executar(patch("/chamados/{id}/resolver", 999)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"tecnicoId\":3,\"solucao\":\"   \"}"))
+                        .content("{\"solucao\":\"   \"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.caminho").value("/chamados/999/resolver"))
@@ -289,9 +285,9 @@ class ChamadoControllerTest {
 
     @Test
     void devolve404EFormatoPadronizadoQuandoChamadoNaoExisteAoResolver() throws Exception {
-        executar(patch("/chamados/{id}/resolver", 999999)
+        executarComo(patch("/chamados/{id}/resolver", 999999)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(pedidoResolucao(3)))
+                        .content(pedidoResolucao()), 3, "TECNICO")
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.timestamp").isNotEmpty())
                 .andExpect(jsonPath("$.status").value(404))
@@ -304,38 +300,25 @@ class ChamadoControllerTest {
         Long chamadoId = inserirChamado("Chamado aberto", "MEDIA", "ABERTO",
                 LocalDateTime.of(2026, 1, 1, 9, 0), 1L, 1L, null);
 
-        executar(patch("/chamados/{id}/resolver", chamadoId)
+        executarComo(patch("/chamados/{id}/resolver", chamadoId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(pedidoResolucao(3)))
+                        .content(pedidoResolucao()), 3, "TECNICO")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.caminho").value("/chamados/" + chamadoId + "/resolver"));
     }
 
     @Test
-    void devolve409QuandoOutroTecnicoTentaResolver() throws Exception {
+    void devolve403QuandoOutroTecnicoTentaResolver() throws Exception {
         Long chamadoId = inserirChamado("Chamado em atendimento", "MEDIA", "EM_ATENDIMENTO",
                 LocalDateTime.of(2026, 1, 1, 9, 0), 1L, 1L, 3L);
 
-        executar(patch("/chamados/{id}/resolver", chamadoId)
+        executarComo(patch("/chamados/{id}/resolver", chamadoId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(pedidoResolucao(4)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.status").value(409))
+                        .content(pedidoResolucao()), 4, "TECNICO")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
                 .andExpect(jsonPath("$.caminho").value("/chamados/" + chamadoId + "/resolver"));
-    }
-
-    @Test
-    void devolve400QuandoTecnicoIdNaoEValido() throws Exception {
-        Long chamadoId = inserirChamado("Falha na rede", "MEDIA", "ABERTO",
-                LocalDateTime.of(2026, 1, 1, 9, 0), 1L, 1L, null);
-
-        executar(patch("/chamados/{id}/assumir", chamadoId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"tecnicoId\":0}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.caminho").value("/chamados/" + chamadoId + "/assumir"));
     }
 
     @Test
@@ -345,26 +328,21 @@ class ChamadoControllerTest {
         Long chamadoAberto = inserirChamado("Chamado aberto", "MEDIA", "ABERTO",
                 LocalDateTime.of(2026, 1, 2, 9, 0), 1L, 1L, null);
 
-        executar(patch("/chamados/999999/assumir").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"tecnicoId\":3}"))
+        executarComo(patch("/chamados/999999/assumir"), 3, "TECNICO")
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
-        executar(patch("/chamados/{id}/assumir", chamadoEmAtendimento)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"tecnicoId\":3}"))
+        executarComo(patch("/chamados/{id}/assumir", chamadoEmAtendimento), 3, "TECNICO")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409));
-        executar(patch("/chamados/{id}/assumir", chamadoAberto)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"tecnicoId\":999999}"))
+        executarComo(patch("/chamados/{id}/assumir", chamadoAberto), 999999, "TECNICO")
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
-        executar(patch("/chamados/{id}/assumir", chamadoAberto)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"tecnicoId\":1}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.status").value(409));
-        executar(patch("/chamados/{id}/assumir", chamadoAberto)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"tecnicoId\":4}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.status").value(409));
+        executarComo(patch("/chamados/{id}/assumir", chamadoAberto), 1, "SOLICITANTE")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+        executarComo(patch("/chamados/{id}/assumir", chamadoAberto), 4, "TECNICO")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
     }
 
     @Test
@@ -510,8 +488,8 @@ class ChamadoControllerTest {
                 """.formatted(categoriaId);
     }
 
-    private static String pedidoResolucao(int tecnicoId) {
-        return "{\"tecnicoId\":" + tecnicoId + ",\"solucao\":\"Problema corrigido.\"}";
+    private static String pedidoResolucao() {
+        return "{\"solucao\":\"Problema corrigido.\"}";
     }
 
     private static String pedidoInteracao() {

@@ -11,29 +11,16 @@ class ResolverChamadoRequestTest {
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     @Test
-    void aceitaTecnicoPositivoESolucaoPreenchida() {
-        ResolverChamadoRequest request = new ResolverChamadoRequest(3L, "Substituição do cabo de rede.");
+    void aceitaSolucaoPreenchida() {
+        ResolverChamadoRequest request = new ResolverChamadoRequest("Substituição do cabo de rede.");
 
         assertThat(validator.validate(request)).isEmpty();
     }
 
     @Test
-    void rejeitaTecnicoAusenteOuNaoPositivo() {
-        ResolverChamadoRequest semTecnico = new ResolverChamadoRequest(null, "Problema corrigido.");
-        ResolverChamadoRequest idNaoPositivo = new ResolverChamadoRequest(0L, "Problema corrigido.");
-
-        assertThat(validator.validate(semTecnico))
-                .extracting(violacao -> violacao.getPropertyPath().toString())
-                .contains("tecnicoId");
-        assertThat(validator.validate(idNaoPositivo))
-                .extracting(violacao -> violacao.getPropertyPath().toString())
-                .contains("tecnicoId");
-    }
-
-    @Test
     void rejeitaSolucaoAusenteOuEmBranco() {
-        ResolverChamadoRequest semSolucao = new ResolverChamadoRequest(3L, null);
-        ResolverChamadoRequest solucaoEmBranco = new ResolverChamadoRequest(3L, "   ");
+        ResolverChamadoRequest semSolucao = new ResolverChamadoRequest(null);
+        ResolverChamadoRequest solucaoEmBranco = new ResolverChamadoRequest("   ");
 
         assertThat(validator.validate(semSolucao))
                 .extracting(violacao -> violacao.getPropertyPath().toString())

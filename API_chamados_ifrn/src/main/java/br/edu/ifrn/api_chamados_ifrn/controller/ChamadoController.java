@@ -6,7 +6,6 @@ import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoDetalheResponse;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoFiltro;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoResponse;
 import br.edu.ifrn.api_chamados_ifrn.dto.PaginaResponse;
-import br.edu.ifrn.api_chamados_ifrn.dto.AssumirChamadoRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.InteracaoRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.InteracaoResponse;
 import br.edu.ifrn.api_chamados_ifrn.dto.ResolverChamadoRequest;
@@ -47,15 +46,14 @@ public class ChamadoController {
     }
 
     @PatchMapping("/{id}/assumir")
-    public ChamadoResponse assumir(@PathVariable("id") Long id,
-            @Valid @RequestBody AssumirChamadoRequest request) {
-        return chamadoService.assumir(id, request);
+    public ChamadoResponse assumir(@PathVariable("id") Long id, @AuthenticationPrincipal Jwt jwt) {
+        return chamadoService.assumir(id, UsuarioAutenticado.doJwt(jwt).id());
     }
 
     @PatchMapping("/{id}/resolver")
     public ChamadoResponse resolver(@PathVariable("id") Long id,
-            @Valid @RequestBody ResolverChamadoRequest request) {
-        return chamadoService.resolver(id, request);
+            @Valid @RequestBody ResolverChamadoRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return chamadoService.resolver(id, request, UsuarioAutenticado.doJwt(jwt).id());
     }
 
     @PatchMapping("/{id}/cancelar")

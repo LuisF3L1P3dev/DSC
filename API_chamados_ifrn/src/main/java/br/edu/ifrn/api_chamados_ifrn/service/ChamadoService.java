@@ -6,7 +6,6 @@ import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoDetalheResponse;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoFiltro;
 import br.edu.ifrn.api_chamados_ifrn.dto.ChamadoResponse;
 import br.edu.ifrn.api_chamados_ifrn.dto.InteracaoResponse;
-import br.edu.ifrn.api_chamados_ifrn.dto.AssumirChamadoRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.InteracaoRequest;
 import br.edu.ifrn.api_chamados_ifrn.dto.ResolverChamadoRequest;
 import br.edu.ifrn.api_chamados_ifrn.exception.RecursoNaoEncontradoException;
@@ -78,23 +77,12 @@ public class ChamadoService {
     }
 
     @Transactional
-    public ChamadoResponse assumir(Long chamadoId, AssumirChamadoRequest request) {
+    public ChamadoResponse assumir(Long chamadoId, Long tecnicoId) {
         Chamado chamado = obterParaAtualizacao(chamadoId);
+        Usuario tecnico = obterUsuario(tecnicoId);
+        exigirMesmoSetor(setorDoTecnico(tecnico), chamado.getCategoria().getSetor().getId());
         if (chamado.getStatus() != Status.ABERTO) {
             throw new RegraNegocioException("Somente chamados com status ABERTO podem ser assumidos.");
-        }
-
-        Usuario tecnico = usuarioRepository.findById(request.tecnicoId())
-                .orElseThrow(() -> new RecursoNaoEncontradoException(
-                        "Usuário não encontrado: " + request.tecnicoId()));
-        if (tecnico.getTipo() != TipoUsuario.TECNICO) {
-            throw new RegraNegocioException("O usuário informado não é um técnico.");
-        }
-
-        Setor setorTecnico = tecnico.getSetor();
-        Setor setorCategoria = chamado.getCategoria().getSetor();
-        if (setorTecnico == null || !Objects.equals(setorTecnico.getId(), setorCategoria.getId())) {
-            throw new RegraNegocioException("O técnico deve pertencer ao setor da categoria do chamado.");
         }
 
         chamado.setTecnico(tecnico);
@@ -103,13 +91,14 @@ public class ChamadoService {
     }
 
     @Transactional
-    public ChamadoResponse resolver(Long chamadoId, ResolverChamadoRequest request) {
+    public ChamadoResponse resolver(Long chamadoId, ResolverChamadoRequest request, Long tecnicoId) {
         Chamado chamado = obterParaAtualizacao(chamadoId);
+        exigirMesmoSetor(setorDoTecnico(obterUsuario(tecnicoId)), chamado.getCategoria().getSetor().getId());
         if (chamado.getStatus() != Status.EM_ATENDIMENTO) {
             throw new RegraNegocioException("Somente chamados em atendimento podem ser resolvidos.");
         }
-        if (chamado.getTecnico() == null || !Objects.equals(chamado.getTecnico().getId(), request.tecnicoId())) {
-            throw new RegraNegocioException("Somente o t\u00e9cnico atribu\u00eddo pode resolver o chamado.");
+        if (chamado.getTecnico() == null || !Objects.equals(chamado.getTecnico().getId(), tecnicoId)) {
+            throw new AccessDeniedException("Somente o técnico atribuído pode resolver o chamado.");
         }
         if (request.solucao() == null || request.solucao().isBlank()) {
             throw new IllegalArgumentException("A solu\u00e7\u00e3o \u00e9 obrigat\u00f3ria.");
@@ -143,13 +132,13 @@ public class ChamadoService {
         if (!autorEhSolicitante && !autorEhTecnicoAtribuido) {
             throw new AccessDeniedException("Somente participantes podem interagir com o chamado.");
         }
+        Usuario autor = obterUsuario(autorId);
+        if (autorEhTecnicoAtribuido) {
+            exigirMesmoSetor(setorDoTecnico(autor), chamado.getCategoria().getSetor().getId());
+        }
         if (chamado.getStatus() == Status.RESOLVIDO || chamado.getStatus() == Status.CANCELADO) {
             throw new RegraNegocioException("Chamados resolvidos ou cancelados n\u00e3o aceitam novas intera\u00e7\u00f5es.");
         }
-
-        Usuario autor = usuarioRepository.findById(autorId)
-                .orElseThrow(() -> new RecursoNaoEncontradoException(
-                        "Usu\u00e1rio n\u00e3o encontrado: " + autorId));
 
         Interacao interacao = interacaoMapper.toEntity(request);
         interacao.setDataHora(LocalDateTime.now());
@@ -165,11 +154,19 @@ public class ChamadoService {
             exigirMesmoSolicitante(solicitanteAutenticado, filtro.solicitanteId());
         }
         Long solicitanteId = solicitanteAutenticado == null ? filtro.solicitanteId() : solicitanteAutenticado;
+        Long setorId = filtro.setorId();
+        if (usuario.perfil() == TipoUsuario.TECNICO) {
+            Long setorDoTecnico = setorDoTecnico(obterUsuario(usuario.id()));
+            if (setorId != null) {
+                exigirMesmoSetor(setorDoTecnico, setorId);
+            }
+            setorId = setorDoTecnico;
+        }
         validarPeriodo(filtro.dataInicio(), filtro.dataFim());
         Page<Chamado> chamados = chamadoRepository.buscarComFiltros(
                 filtro.status(),
                 filtro.prioridade(),
-                filtro.setorId(),
+                setorId,
                 filtro.categoriaId(),
                 solicitanteId,
                 filtro.tecnicoId(),
@@ -184,6 +181,9 @@ public class ChamadoService {
         Chamado chamado = chamadoRepository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Chamado não encontrado: " + id));
         exigirMesmoSolicitante(escopoSolicitante(usuario), chamado.getSolicitante().getId());
+        if (usuario.perfil() == TipoUsuario.TECNICO) {
+            exigirMesmoSetor(setorDoTecnico(obterUsuario(usuario.id())), chamado.getCategoria().getSetor().getId());
+        }
 
         List<Interacao> interacoes = chamado.getInteracoes().stream()
                 .sorted(Comparator.comparing(Interacao::getDataHora).thenComparing(Interacao::getId))
@@ -195,8 +195,15 @@ public class ChamadoService {
     public Page<ChamadoResponse> listarPorUsuario(Long usuarioId, Status status, Pageable pageable,
             UsuarioAutenticado autenticado) {
         exigirMesmoSolicitante(escopoSolicitante(autenticado), usuarioId);
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado: " + usuarioId));
+        if (autenticado.perfil() == TipoUsuario.TECNICO) {
+            if (!autenticado.id().equals(usuarioId)) {
+                throw new AccessDeniedException("O técnico só pode consultar as próprias atribuições.");
+            }
+            Long setorId = setorDoTecnico(obterUsuario(usuarioId));
+            return chamadoRepository.buscarComFiltros(status, null, setorId, null, null, usuarioId,
+                    null, null, pageable).map(chamadoMapper::toResponse);
+        }
+        Usuario usuario = obterUsuario(usuarioId);
 
         Page<Chamado> chamados;
         if (usuario.getTipo() == TipoUsuario.SOLICITANTE) {
@@ -217,11 +224,26 @@ public class ChamadoService {
     }
 
     private Long escopoSolicitante(UsuarioAutenticado usuario) {
-        return switch (usuario.perfil()) {
-            case ADMIN -> null;
-            case SOLICITANTE -> usuario.id();
-            case TECNICO -> throw new AccessDeniedException("Perfil sem acesso a esta consulta.");
-        };
+        return usuario.perfil() == TipoUsuario.SOLICITANTE ? usuario.id() : null;
+    }
+
+    private Usuario obterUsuario(Long id) {
+        return usuarioRepository.findById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado: " + id));
+    }
+
+    private Long setorDoTecnico(Usuario usuario) {
+        Setor setor = usuario.getSetor();
+        if (usuario.getTipo() != TipoUsuario.TECNICO || !usuario.isAtivo() || setor == null) {
+            throw new AccessDeniedException("O atendimento exige um técnico ativo vinculado a um setor.");
+        }
+        return setor.getId();
+    }
+
+    private void exigirMesmoSetor(Long setorDoTecnico, Long setorDoChamado) {
+        if (!setorDoTecnico.equals(setorDoChamado)) {
+            throw new AccessDeniedException("O chamado pertence a outro setor.");
+        }
     }
 
     private void exigirMesmoSolicitante(Long solicitanteAutenticado, Long solicitanteDoRecurso) {

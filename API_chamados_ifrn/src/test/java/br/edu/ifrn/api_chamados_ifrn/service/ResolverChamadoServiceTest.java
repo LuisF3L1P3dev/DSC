@@ -36,6 +36,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class ResolverChamadoServiceTest {
@@ -65,11 +66,12 @@ class ResolverChamadoServiceTest {
     void resolveChamadoPeloTecnicoAtribuidoEPreencheDadosDeFechamento() {
         Chamado chamado = chamadoEmAtendimento(1L, 3L);
         when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
+        quandoTecnicoDoSetor(3L);
         when(chamadoRepository.save(any(Chamado.class))).thenAnswer(invocation -> invocation.getArgument(0));
         LocalDateTime antesDaResolucao = LocalDateTime.now().minusSeconds(1);
 
         ChamadoResponse response = chamadoService.resolver(
-                1L, new ResolverChamadoRequest(3L, "Cabo de rede substitu\u00eddo."));
+                1L, new ResolverChamadoRequest("Cabo de rede substitu\u00eddo."), 3L);
 
         assertThat(response.status()).isEqualTo(Status.RESOLVIDO);
         assertThat(response.solucao()).isEqualTo("Cabo de rede substitu\u00eddo.");
@@ -83,7 +85,7 @@ class ResolverChamadoServiceTest {
         when(chamadoRepository.buscarParaAtualizacao(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> chamadoService.resolver(
-                99L, new ResolverChamadoRequest(3L, "Problema corrigido.")))
+                99L, new ResolverChamadoRequest("Problema corrigido."), 3L))
                 .isInstanceOf(RecursoNaoEncontradoException.class)
                 .hasMessage("Chamado n\u00e3o encontrado: 99");
         verify(chamadoRepository, never()).save(any());
@@ -95,9 +97,10 @@ class ResolverChamadoServiceTest {
         Chamado chamado = chamadoEmAtendimento(1L, 3L);
         chamado.setStatus(status);
         when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
+        quandoTecnicoDoSetor(3L);
 
         assertThatThrownBy(() -> chamadoService.resolver(
-                1L, new ResolverChamadoRequest(3L, "Problema corrigido.")))
+                1L, new ResolverChamadoRequest("Problema corrigido."), 3L))
                 .isInstanceOf(RegraNegocioException.class)
                 .hasMessage("Somente chamados em atendimento podem ser resolvidos.");
         verify(chamadoRepository, never()).save(any());
@@ -106,11 +109,12 @@ class ResolverChamadoServiceTest {
     @Test
     void rejeitaTecnicoDiferenteDoAtribuido() {
         when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamadoEmAtendimento(1L, 3L)));
+        quandoTecnicoDoSetor(4L);
 
         assertThatThrownBy(() -> chamadoService.resolver(
-                1L, new ResolverChamadoRequest(4L, "Problema corrigido.")))
-                .isInstanceOf(RegraNegocioException.class)
-                .hasMessage("Somente o t\u00e9cnico atribu\u00eddo pode resolver o chamado.");
+                1L, new ResolverChamadoRequest("Problema corrigido."), 4L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("Somente o técnico atribuído pode resolver o chamado.");
         verify(chamadoRepository, never()).save(any());
     }
 
@@ -119,11 +123,12 @@ class ResolverChamadoServiceTest {
         Chamado chamado = chamadoEmAtendimento(1L, 3L);
         chamado.setTecnico(null);
         when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamado));
+        quandoTecnicoDoSetor(3L);
 
         assertThatThrownBy(() -> chamadoService.resolver(
-                1L, new ResolverChamadoRequest(3L, "Problema corrigido.")))
-                .isInstanceOf(RegraNegocioException.class)
-                .hasMessage("Somente o t\u00e9cnico atribu\u00eddo pode resolver o chamado.");
+                1L, new ResolverChamadoRequest("Problema corrigido."), 3L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("Somente o técnico atribuído pode resolver o chamado.");
         verify(chamadoRepository, never()).save(any());
     }
 
@@ -132,11 +137,17 @@ class ResolverChamadoServiceTest {
     @ValueSource(strings = "   ")
     void rejeitaSolucaoAusenteOuEmBranco(String solucao) {
         when(chamadoRepository.buscarParaAtualizacao(1L)).thenReturn(Optional.of(chamadoEmAtendimento(1L, 3L)));
+        quandoTecnicoDoSetor(3L);
 
-        assertThatThrownBy(() -> chamadoService.resolver(1L, new ResolverChamadoRequest(3L, solucao)))
+        assertThatThrownBy(() -> chamadoService.resolver(1L, new ResolverChamadoRequest(solucao), 3L))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("A solu\u00e7\u00e3o \u00e9 obrigat\u00f3ria.");
         verify(chamadoRepository, never()).save(any());
+    }
+
+    private void quandoTecnicoDoSetor(Long tecnicoId) {
+        Usuario tecnico = chamadoEmAtendimento(1L, tecnicoId).getTecnico();
+        when(usuarioRepository.findById(tecnicoId)).thenReturn(Optional.of(tecnico));
     }
 
     private static Chamado chamadoEmAtendimento(Long chamadoId, Long tecnicoId) {

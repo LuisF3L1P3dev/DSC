@@ -96,6 +96,21 @@ O JWT identifica quem abre o chamado, registra a interação ou cancela. A abert
 
 O solicitante recebe `403` ao tentar acessar diretamente um chamado de outra pessoa ou indicar outro solicitante nos filtros. Usuários autenticados podem consultar setores e categorias para usar os cadastros nos chamados.
 
+### Permissões do técnico
+
+| Operação | Endpoint |
+| --- | --- |
+| Listar os chamados do setor atual com filtros e paginação | `GET /chamados` |
+| Consultar o histórico de um chamado do setor | `GET /chamados/{id}` |
+| Listar chamados atribuídos ao próprio técnico no setor atual | `GET /usuarios/{id}/chamados` com o próprio ID |
+| Assumir chamado aberto do setor | `PATCH /chamados/{id}/assumir` |
+| Registrar interação em chamado atribuído | `POST /chamados/{id}/interacoes` |
+| Resolver chamado atribuído em atendimento | `PATCH /chamados/{id}/resolver` |
+
+O JWT identifica o técnico, e a API consulta o setor atual da conta. Assumir um chamado dispensa corpo e muda o status para `EM_ATENDIMENTO`. A interação recebe `texto`. Para resolver, envie apenas `solucao`. A API muda o status para `RESOLVIDO` e grava a data de fechamento.
+
+Acesso a outro setor retorna `403`. Também retorna `403` quando um técnico tenta interagir ou resolver um chamado atribuído a um colega, mesmo que ambos pertençam ao mesmo setor.
+
 ### Coleção de requisições `.http`
 
 Abra [requisicoes.http](requisicoes.http) no HTTP Client do IntelliJ IDEA. Com a API iniciada, execute os blocos de cima para baixo, um por vez, e confira o código HTTP indicado em cada título. O início da coleção demonstra `401` sem token e `403` com um solicitante tentando cadastrar um setor. Em seguida, usa o login do administrador para as alterações de setores e categorias. Se você configurou credenciais próprias, ajuste `emailAdmin` e `senhaAdmin` na coleção.
