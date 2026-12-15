@@ -57,6 +57,7 @@ public class SegurancaConfig {
                 .sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(regras -> regras
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/registrar", "/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, cadastros).hasRole(admin)
                         .requestMatchers(HttpMethod.PUT, cadastros).hasRole(admin)

@@ -6,7 +6,7 @@ O projeto usa Java 21, Spring Boot 4, Maven, Spring Data JPA/Hibernate, Bean Val
 
 ## Executar com Docker Compose
 
-É necessário ter Docker com Docker Compose disponível e as portas locais **8080** e **5432** livres. A API e o PostgreSQL são publicados apenas em `127.0.0.1`. O build usa Maven com JDK 21 dentro do Docker, e a execução da API usa JRE 21.
+É necessário ter Docker com Docker Compose disponível e as portas locais **8080** e **5433** livres. A API e o PostgreSQL são publicados apenas em `127.0.0.1`. O build usa Maven com JDK 21 dentro do Docker, e a execução da API usa JRE 21.
 
 Abra um terminal na pasta `API_chamados_ifrn`, onde está o [docker-compose.yml](docker-compose.yml), e execute:
 
@@ -23,7 +23,7 @@ docker compose ps
 docker compose logs -f api
 ```
 
-Quando aparecer a mensagem de aplicação iniciada (`Started ApiChamadosIfrnApplication`), use `http://localhost:8080` como URL base. Somente os dois endpoints de autenticação aceitam chamadas sem credencial. As demais rotas, incluindo a documentação em `/v3/api-docs` e `/swagger-ui.html`, exigem `Authorization: Bearer <token>`.
+Quando aparecer a mensagem de aplicação iniciada (`Started ApiChamadosIfrnApplication`), use `http://localhost:8080` como URL base. A interface do Swagger está em `http://localhost:8080/swagger-ui/index.html`; a página e a especificação são públicas, mas as rotas da API exigem autenticação. Faça login pelo endpoint `/auth/login`, copie o token retornado, clique em **Authorize** no Swagger e informe o token Bearer para testar as rotas protegidas.
 
 ## Fluxo de login no PowerShell
 

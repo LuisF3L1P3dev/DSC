@@ -13,6 +13,13 @@
 @emailAdmin = admin@example.com
 @senhaAdmin = ifrn-admin-local
 
+@senhaDemo = senha-local-demo-2026
+@emailSolicitante = solicitante.apresentacao+001@example.com
+@emailTecnico = tecnico.apresentacao+001@example.com
+
+@categoriaId = COLE_AQUI_O_ID_DA_CATEGORIA
+@setorId = COLE_AQUI_O_ID_DO_SETOR
+@chamadoId = COLE_AQUI_O_ID_DO_CHAMADO
 ### 01 — Verificar acesso sem Bearer token (401)
 GET {{baseUrl}}/setores
 
