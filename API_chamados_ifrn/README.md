@@ -35,19 +35,28 @@ Execute os blocos abaixo na mesma sessão do PowerShell. O exemplo cria um solic
 $baseUrl = "http://localhost:8080"
 $sufixo = [Guid]::NewGuid().ToString("N")
 $senhaExemplo = "senha-local-de-exemplo"
+$contentTypeJson = "application/json; charset=utf-8"
 
 function Obter-CabecalhoBearer {
     param([string]$Email, [string]$Senha)
 
     $credenciais = @{ email = $Email; senha = $Senha } | ConvertTo-Json
     $login = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/login" `
-        -ContentType "application/json" -Body $credenciais
+        -ContentType $contentTypeJson -Body $credenciais
     @{ Authorization = "Bearer $($login.token)" }
 }
 
 $admin = Obter-CabecalhoBearer -Email "admin@example.com" -Senha "ifrn-admin-local"
 $setores = Invoke-RestMethod -Uri "$baseUrl/setores?size=1&sort=id" -Headers $admin
 $setor = $setores.itens | Select-Object -First 1
+if (-not $setor) {
+    $dadosSetor = @{
+        nome = "Setor de demonstracao"
+        sigla = "DEM-$sufixo"
+    }
+    $setor = Invoke-RestMethod -Method Post -Uri "$baseUrl/setores" `
+        -Headers $admin -ContentType $contentTypeJson -Body ($dadosSetor | ConvertTo-Json)
+}
 
 $dadosTecnico = @{
     nome = "Técnico da demonstração"
@@ -57,7 +66,7 @@ $dadosTecnico = @{
     senha = $senhaExemplo
 }
 $tecnicoCriado = Invoke-RestMethod -Method Post -Uri "$baseUrl/usuarios" `
-    -Headers $admin -ContentType "application/json" -Body ($dadosTecnico | ConvertTo-Json)
+    -Headers $admin -ContentType $contentTypeJson -Body ($dadosTecnico | ConvertTo-Json)
 $tecnico = Obter-CabecalhoBearer -Email $tecnicoCriado.email -Senha $senhaExemplo
 
 $dadosSolicitante = @{
@@ -67,7 +76,7 @@ $dadosSolicitante = @{
     senha = $senhaExemplo
 }
 $solicitanteCriado = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/registrar" `
-    -ContentType "application/json" -Body ($dadosSolicitante | ConvertTo-Json)
+    -ContentType $contentTypeJson -Body ($dadosSolicitante | ConvertTo-Json)
 $solicitante = Obter-CabecalhoBearer -Email $solicitanteCriado.email -Senha $senhaExemplo
 ```
 
