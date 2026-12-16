@@ -25,6 +25,31 @@ docker compose logs -f api
 
 Quando aparecer a mensagem de aplicação iniciada (`Started ApiChamadosIfrnApplication`), use `http://localhost:8080` como URL base. A interface do Swagger está em `http://localhost:8080/swagger-ui/index.html`; a página e a especificação são públicas, mas as rotas da API exigem autenticação. Faça login pelo endpoint `/auth/login`, copie o token retornado, clique em **Authorize** no Swagger e informe o token Bearer para testar as rotas protegidas.
 
+## Executar a demonstração pelo Swagger
+
+Use esta opção para apresentar o fluxo completo no navegador. O Playwright abre o Swagger no Chromium, digita os dados, troca os tokens entre os perfis e faz uma pausa para mostrar cada resposta. O navegador fica aberto no histórico do chamado resolvido.
+
+Na pasta da API, com Node.js 18 ou superior, instale as dependências e o Chromium na primeira execução.
+
+```powershell
+npm ci
+npx playwright install chromium
+```
+
+Suba os serviços com o Docker Compose.
+
+```powershell
+docker compose up --build -d
+```
+
+Quando o [Swagger](http://localhost:8080/swagger-ui/index.html) estiver disponível, inicie a apresentação.
+
+```powershell
+npm run demo:swagger
+```
+
+Cada execução cria um solicitante, um técnico e um chamado no banco local. O roteiro também descreve a execução manual e como ajustar as pausas ou usar credenciais de administrador personalizadas. [Roteiro de apresentação pelo Swagger](docs/Roteiro_Apresentacao_Swagger.md).
+
 ## Fluxo de login no PowerShell
 
 O Compose aplica as migrations e cria o administrador inicial. As credenciais padrão de demonstração são `admin@example.com` e `ifrn-admin-local`. Para definir outras credenciais, configure `ADMIN_EMAIL` e `ADMIN_PASSWORD` antes de subir o Compose pela primeira vez. A senha é armazenada com BCrypt. Alterar `ADMIN_PASSWORD` depois da criação da conta preserva a senha já cadastrada.
