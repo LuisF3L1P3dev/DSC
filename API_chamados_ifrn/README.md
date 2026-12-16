@@ -6,7 +6,7 @@ O projeto usa Java 21, Spring Boot 4, Maven, Spring Data JPA/Hibernate, Bean Val
 
 ## Executar com Docker Compose
 
-É necessário ter Docker com Docker Compose disponível e as portas locais **8080** e **5432** livres. A API e o PostgreSQL são publicados apenas em `127.0.0.1`. O build usa Maven com JDK 21 dentro do Docker, e a execução da API usa JRE 21.
+É necessário ter Docker com Docker Compose disponível e as portas locais **8080** e **5433** livres. A API e o PostgreSQL são publicados apenas em `127.0.0.1`. O build usa Maven com JDK 21 dentro do Docker, e a execução da API usa JRE 21.
 
 Abra um terminal na pasta `API_chamados_ifrn`, onde está o [docker-compose.yml](docker-compose.yml), e execute:
 
@@ -23,7 +23,32 @@ docker compose ps
 docker compose logs -f api
 ```
 
-Quando aparecer a mensagem de aplicação iniciada (`Started ApiChamadosIfrnApplication`), use `http://localhost:8080` como URL base. Somente os dois endpoints de autenticação aceitam chamadas sem credencial. As demais rotas, incluindo a documentação em `/v3/api-docs` e `/swagger-ui.html`, exigem `Authorization: Bearer <token>`.
+Quando aparecer a mensagem de aplicação iniciada (`Started ApiChamadosIfrnApplication`), use `http://localhost:8080` como URL base. A interface do Swagger está em `http://localhost:8080/swagger-ui/index.html`; a página e a especificação são públicas, mas as rotas da API exigem autenticação. Faça login pelo endpoint `/auth/login`, copie o token retornado, clique em **Authorize** no Swagger e informe o token Bearer para testar as rotas protegidas.
+
+## Executar a demonstração pelo Swagger
+
+Use esta opção para apresentar o fluxo completo no navegador. O Playwright abre o Swagger no Chromium, digita os dados, troca os tokens entre os perfis e faz uma pausa para mostrar cada resposta. O navegador fica aberto no histórico do chamado resolvido.
+
+Na pasta da API, com Node.js 18 ou superior, instale as dependências e o Chromium na primeira execução.
+
+```powershell
+npm ci
+npx playwright install chromium
+```
+
+Suba os serviços com o Docker Compose.
+
+```powershell
+docker compose up --build -d
+```
+
+Quando o [Swagger](http://localhost:8080/swagger-ui/index.html) estiver disponível, inicie a apresentação.
+
+```powershell
+npm run demo:swagger
+```
+
+Cada execução cria um solicitante, um técnico e um chamado no banco local. O roteiro também descreve a execução manual e como ajustar as pausas ou usar credenciais de administrador personalizadas. [Roteiro de apresentação pelo Swagger](docs/Roteiro_Apresentacao_Swagger.md).
 
 ## Fluxo de login no PowerShell
 
@@ -35,19 +60,28 @@ Execute os blocos abaixo na mesma sessão do PowerShell. O exemplo cria um solic
 $baseUrl = "http://localhost:8080"
 $sufixo = [Guid]::NewGuid().ToString("N")
 $senhaExemplo = "senha-local-de-exemplo"
+$contentTypeJson = "application/json; charset=utf-8"
 
 function Obter-CabecalhoBearer {
     param([string]$Email, [string]$Senha)
 
     $credenciais = @{ email = $Email; senha = $Senha } | ConvertTo-Json
     $login = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/login" `
-        -ContentType "application/json" -Body $credenciais
+        -ContentType $contentTypeJson -Body $credenciais
     @{ Authorization = "Bearer $($login.token)" }
 }
 
 $admin = Obter-CabecalhoBearer -Email "admin@example.com" -Senha "ifrn-admin-local"
 $setores = Invoke-RestMethod -Uri "$baseUrl/setores?size=1&sort=id" -Headers $admin
 $setor = $setores.itens | Select-Object -First 1
+if (-not $setor) {
+    $dadosSetor = @{
+        nome = "Setor de demonstracao"
+        sigla = "DEM-$sufixo"
+    }
+    $setor = Invoke-RestMethod -Method Post -Uri "$baseUrl/setores" `
+        -Headers $admin -ContentType $contentTypeJson -Body ($dadosSetor | ConvertTo-Json)
+}
 
 $dadosTecnico = @{
     nome = "Técnico da demonstração"
@@ -57,7 +91,7 @@ $dadosTecnico = @{
     senha = $senhaExemplo
 }
 $tecnicoCriado = Invoke-RestMethod -Method Post -Uri "$baseUrl/usuarios" `
-    -Headers $admin -ContentType "application/json" -Body ($dadosTecnico | ConvertTo-Json)
+    -Headers $admin -ContentType $contentTypeJson -Body ($dadosTecnico | ConvertTo-Json)
 $tecnico = Obter-CabecalhoBearer -Email $tecnicoCriado.email -Senha $senhaExemplo
 
 $dadosSolicitante = @{
@@ -67,7 +101,7 @@ $dadosSolicitante = @{
     senha = $senhaExemplo
 }
 $solicitanteCriado = Invoke-RestMethod -Method Post -Uri "$baseUrl/auth/registrar" `
-    -ContentType "application/json" -Body ($dadosSolicitante | ConvertTo-Json)
+    -ContentType $contentTypeJson -Body ($dadosSolicitante | ConvertTo-Json)
 $solicitante = Obter-CabecalhoBearer -Email $solicitanteCriado.email -Senha $senhaExemplo
 ```
 
@@ -197,3 +231,4 @@ Os usuários carregados pela V2 ainda precisam de uma credencial para fazer logi
 - [Requisitos do sistema](docs/Projeto_API_Sistema_de_Chamados_IFRN.md).
 - [Plano de desenvolvimento](docs/Plano_de_Desenvolvimento.md).
 - [Resultado da validação pelo Compose](docs/Validacao_Compose.md).
+- [Roteiro de apresentação pelo Swagger](docs/Roteiro_Apresentacao_Swagger.md).

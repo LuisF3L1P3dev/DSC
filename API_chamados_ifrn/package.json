@@ -1,0 +1,10 @@
+{
+  "name": "api-chamados-ifrn-demo",
+  "private": true,
+  "scripts": {
+    "demo:swagger": "node scripts/demo-swagger.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.60.0"
+  }
+}
