@@ -2,6 +2,28 @@
 
 Este roteiro demonstra o fluxo de um chamado pela interface Swagger: cadastro de solicitante, login, abertura, atendimento por um técnico, interação e resolução.
 
+## Apresentar automaticamente com Playwright
+
+Com Node.js 18 ou superior instalado, prepare a demonstração uma vez. Execute os comandos na pasta da API.
+
+```powershell
+npm ci
+npx playwright install chromium
+```
+
+Para apresentar, inicie a API pelo Docker Compose e, com o Swagger disponível, execute o roteiro.
+
+```powershell
+docker compose up --build -d
+npm run demo:swagger
+```
+
+Compartilhe a janela do Chromium com o professor. O Playwright abre as rotas no Swagger, digita os valores, executa cada operação e pausa para exibir as respostas. A faixa no rodapé mostra a etapa em andamento. No final, o navegador fica aberto no histórico do chamado resolvido até você fechar a janela.
+
+Para aumentar a pausa antes de executar cada requisição e depois de mostrar a resposta, configure `$env:SWAGGER_DEMO_PAUSA_MS = '3000'` na mesma sessão do PowerShell. O padrão é 1.800 ms. Se o administrador foi configurado com credenciais diferentes, use as variáveis `ADMIN_EMAIL` e `ADMIN_PASSWORD` nessa sessão.
+
+Cada execução completa cria um técnico, um solicitante e um chamado de demonstração no banco local. Os e-mails mudam a cada execução, então é possível ensaiar e apresentar sem conflito de cadastro.
+
 ## Acessar o Swagger
 
 Se as alterações recentes ainda não foram aplicadas ao container, reconstrua a API:
@@ -32,6 +54,8 @@ O técnico precisa existir antes de assumir o chamado. Esse cadastro é feito pe
 2. Clique em **Authorize**, informe o token do administrador e confirme.
 
 3. Execute `GET /setores` e `GET /categorias`. Nas respostas, procure uma categoria e anote os campos `id` e `setorId`. Também anote o ID do setor correspondente. O técnico deve ser cadastrado no mesmo setor da categoria escolhida.
+
+   No campo `pageable` dessas consultas, use `{"page":0,"size":100}` para aplicar a ordenação padrão da API.
 
 4. Em `POST /usuarios`, cadastre o técnico. Substitua `setorId` pelo ID consultado em `GET /setores`:
 

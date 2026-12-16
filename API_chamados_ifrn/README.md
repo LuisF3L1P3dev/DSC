@@ -206,3 +206,4 @@ Os usuários carregados pela V2 ainda precisam de uma credencial para fazer logi
 - [Requisitos do sistema](docs/Projeto_API_Sistema_de_Chamados_IFRN.md).
 - [Plano de desenvolvimento](docs/Plano_de_Desenvolvimento.md).
 - [Resultado da validação pelo Compose](docs/Validacao_Compose.md).
+- [Roteiro de apresentação pelo Swagger](docs/Roteiro_Apresentacao_Swagger.md).
